@@ -266,6 +266,7 @@
       const [selectedProgramId, setSelectedProgramId] = useState("ALL");
       const [selectedProjectId, setSelectedProjectId] = useState("ALL");
       const [activeTab, setActiveTab] = useState("gantt");
+      const [taskViewFilter, setTaskViewFilter] = useState("active"); // "active" | "all" | "completed"
 
       // Heatmap Metric: "hours" or "percentage"
       const [heatmapMetric, setHeatmapMetric] = useState("hours");
@@ -293,7 +294,7 @@
       const [multiDepModalTask, setMultiDepModalTask] = useState(null);
       const [assignModalTask, setAssignModalTask] = useState(null);
       const [descModalTask, setDescModalTask] = useState(null);
-      const [editingOpWorkers, setEditingOpWorkers] = useState(null); // Modal for editing workers on a specific recurring operation
+      const [editingOpWorkers, setEditingOpWorkers] = useState(null);
 
       // Management Form State
       const [manageAction, setManageAction] = useState("edit");
@@ -414,7 +415,7 @@
       });
 
       // Procurement Quick-Add State
-      const [newPO, setNewPO] = useState({
+      const newPOState = {
         poNumber: `PO-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`,
         vendor: "",
         category: "Software License",
@@ -424,7 +425,8 @@
         status: "Draft",
         terms: "Net 30",
         deliveryDate: addDaysISO(TODAY_ISO, 14)
-      });
+      };
+      const [newPO, setNewPO] = useState(newPOState);
 
       useEffect(() => {
         if (!dbClient) {
@@ -616,7 +618,7 @@
         return data.projects.filter(p => p.programId === selectedProgramId);
       }, [data.projects, selectedProgramId]);
 
-      // Project Grouping
+      // Project Grouping (All tasks for CPM integrity + completion rollup stats)
       const groupedVisibleTasks = useMemo(() => {
         const activeProjects = selectedProjectId !== "ALL"
           ? data.projects.filter(p => p.id === selectedProjectId)
@@ -624,10 +626,14 @@
 
         return activeProjects.map((prj, pIdx) => {
           const prjTasks = data.tasks.filter(t => t.projectId === prj.id || t.projectId === prj.code);
+          const completedCount = prjTasks.filter(t => t.done).length;
           return {
             project: prj,
             projectIndex: pIdx + 1,
-            tasks: prjTasks
+            tasks: prjTasks,
+            totalCount: prjTasks.length,
+            completedCount,
+            pctComplete: prjTasks.length > 0 ? Math.round((completedCount / prjTasks.length) * 100) : 0
           };
         }).filter(g => g.tasks.length > 0 || selectedProjectId !== "ALL");
       }, [data.tasks, data.projects, selectedProjectId, selectedProgramId, programProjects]);
@@ -636,7 +642,30 @@
         return groupedVisibleTasks.flatMap(g => g.tasks);
       }, [groupedVisibleTasks]);
 
-      // CPM Engine
+      // Task Status Counts for Segmented Filter Badges
+      const taskStatusCounts = useMemo(() => {
+        const total = visibleTasks.length;
+        const completed = visibleTasks.filter(t => t.done).length;
+        const active = total - completed;
+        return { total, completed, active };
+      }, [visibleTasks]);
+
+      // Render-Layer Filtered Project Groups (Active / All / Completed)
+      const displayedGroupedTasks = useMemo(() => {
+        return groupedVisibleTasks.map(g => {
+          const filtered = g.tasks.filter(t => {
+            if (taskViewFilter === "active") return !t.done;
+            if (taskViewFilter === "completed") return !!t.done;
+            return true;
+          });
+          return {
+            ...g,
+            displayedTasks: filtered
+          };
+        }).filter(g => g.displayedTasks.length > 0 || selectedProjectId !== "ALL");
+      }, [groupedVisibleTasks, taskViewFilter, selectedProjectId]);
+
+      // CPM Engine (Always evaluates all visibleTasks so completed predecessors keep dates locked)
       const cpmSchedule = useMemo(() => {
         if (visibleTasks.length === 0) {
           return { tasks: [], anchorDate: TODAY_ISO, totalSpanDays: 105, criticalCount: 0, rawMap: {} };
@@ -762,6 +791,15 @@
         };
       }, [visibleTasks, data.tasks]);
 
+      // Render-Layer Filtered Gantt Tasks
+      const displayedGanttTasks = useMemo(() => {
+        return cpmSchedule.tasks.filter(t => {
+          if (taskViewFilter === "active") return !t.done;
+          if (taskViewFilter === "completed") return !!t.done;
+          return true;
+        });
+      }, [cpmSchedule.tasks, taskViewFilter]);
+
       // Resource Loading Heatmap
       const resourceLoadingMap = useMemo(() => {
         const loading = {};
@@ -774,7 +812,7 @@
           };
         });
 
-        // Ingest Project Tasks
+        // Ingest Project Tasks (only active incomplete tasks demand capacity)
         data.tasks.forEach(task => {
           if (task.done || task.itemType === "Milestone" || task.itemType === "Summary") return;
           const start = task.startDate || TODAY_ISO;
@@ -1627,7 +1665,7 @@
 
             {/* Main Workspace Area */}
             <main className="flex-1 p-4 md:p-6 overflow-y-auto space-y-5 bg-slate-50/50 dark:bg-[#0b1120]">
-              {/* Deliverables Quick-Add Bar with Linked Hours & Allocation */}
+              {/* Deliverables Quick-Add Bar */}
               {activeTab === "gantt" && (
                 <form
                   onSubmit={handleAddItem}
@@ -1752,15 +1790,69 @@
                 </form>
               )}
 
-              {/* CARD 1: Deliverables Table Grid Grouped Cleanly by Projects with WRAP-AROUND TEXTAREA TITLE */}
+              {/* CARD 1: Deliverables Table Grid with Segmented Filter (Active / All / Completed) */}
               {activeTab === "gantt" && (
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50">
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                      Deliverables, WBS & Cross-Project Dependencies (Organized by Project Track)
-                    </h3>
-                    <div className="text-[11px] text-slate-500">
-                      {cpmSchedule.tasks.length} items total • Word-Wrapped Titles • Click 📝 for Scope Details
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50 dark:bg-slate-900/50">
+                    <div>
+                      <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                        Deliverables, WBS & Cross-Project Dependencies
+                      </h3>
+                      <div className="text-[11px] text-slate-500">
+                        {taskViewFilter === "active"
+                          ? `Showing ${taskStatusCounts.active} active items (${taskStatusCounts.completed} completed hidden)`
+                          : taskViewFilter === "completed"
+                            ? `Reviewing ${taskStatusCounts.completed} completed deliverables`
+                            : `Showing all ${taskStatusCounts.total} deliverables`}
+                      </div>
+                    </div>
+
+                    {/* Segmented Status Filter Pills */}
+                    <div className="flex items-center gap-2 no-print">
+                      <div className="flex p-0.5 bg-slate-200 dark:bg-slate-800 rounded-lg text-[11px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setTaskViewFilter("active")}
+                          className={`px-3 py-1 rounded-md transition flex items-center gap-1.5 ${
+                            taskViewFilter === "active"
+                              ? "bg-brand-emerald text-brand-navy font-bold shadow-sm"
+                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          <span>Active</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/10 dark:bg-black/30 font-mono">
+                            {taskStatusCounts.active}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTaskViewFilter("all")}
+                          className={`px-3 py-1 rounded-md transition flex items-center gap-1.5 ${
+                            taskViewFilter === "all"
+                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-bold shadow-sm"
+                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          <span>All</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/10 dark:bg-black/30 font-mono">
+                            {taskStatusCounts.total}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTaskViewFilter("completed")}
+                          className={`px-3 py-1 rounded-md transition flex items-center gap-1.5 ${
+                            taskViewFilter === "completed"
+                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-bold shadow-sm"
+                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          <span>Completed</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-mono">
+                            {taskStatusCounts.completed}
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1784,39 +1876,65 @@
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                        {groupedVisibleTasks.length === 0 ? (
+                        {displayedGroupedTasks.length === 0 ? (
                           <tr>
                             <td colSpan="13" className="text-center py-8 text-slate-400 text-xs">
-                              No deliverables found. Add a deliverable or milestone above!
+                              {taskViewFilter === "active" && taskStatusCounts.completed > 0
+                                ? `All ${taskStatusCounts.completed} deliverables in this view are completed! Switch to "Completed" or "All" above to review them.`
+                                : taskViewFilter === "completed"
+                                  ? "No completed deliverables yet. Check off items in the DONE column as you finish them."
+                                  : "No deliverables found. Add a deliverable or milestone above!"}
                             </td>
                           </tr>
                         ) : (
-                          groupedVisibleTasks.map((group) => (
+                          displayedGroupedTasks.map((group) => (
                             <React.Fragment key={group.project.id}>
                               <tr className="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-b border-slate-300 dark:border-slate-700">
                                 <td colSpan="13" className="px-4 py-2">
-                                  <div className="flex items-center justify-between">
+                                  <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div className="flex items-center gap-2">
                                       <span className="w-2.5 h-2.5 rounded-full bg-brand-emerald"></span>
                                       <span className="font-bold font-mono text-brand-emerald text-xs">{group.project.code}:</span>
                                       <span className="font-bold text-slate-900 dark:text-white text-xs">{group.project.name}</span>
-                                      <span className="text-[10px] text-slate-500 font-mono">({group.tasks.length} deliverables)</span>
+                                      <span className="text-[10px] text-slate-500 font-mono">
+                                        ({group.displayedTasks.length} shown • {group.completedCount}/{group.totalCount} done)
+                                      </span>
                                     </div>
-                                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                                      Methodology: {group.project.methodology || 'Hybrid Agile'}
-                                    </span>
+
+                                    {/* Compact Project Completion Progress Bar */}
+                                    <div className="flex items-center gap-3">
+                                      <div className="flex items-center gap-2">
+                                        <div className="w-24 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full overflow-hidden">
+                                          <div
+                                            className="h-full bg-brand-emerald transition-all duration-300"
+                                            style={{ width: `${group.pctComplete}%` }}
+                                          />
+                                        </div>
+                                        <span className="text-[10px] font-mono font-bold text-brand-emerald">
+                                          {group.pctComplete}%
+                                        </span>
+                                      </div>
+                                      <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider hidden sm:inline">
+                                        {group.project.methodology || 'Hybrid Agile'}
+                                      </span>
+                                    </div>
                                   </div>
                                 </td>
                               </tr>
 
-                              {group.tasks.map((t, idx) => {
+                              {group.displayedTasks.map((t, idx) => {
                                 const isSummary = t.itemType === "Summary";
                                 const taskCpm = cpmSchedule.rawMap[t.id] || t;
                                 const renderedStart = t.startDate || taskCpm.esDate || TODAY_ISO;
                                 const renderedEnd = t.endDate || taskCpm.efDate || addDaysISO(renderedStart, Math.ceil(Number(t.duration || 1)));
 
                                 return (
-                                  <tr key={t.id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 ${isSummary ? 'bg-slate-100/60 dark:bg-slate-800/60 font-semibold' : ''}`}>
+                                  <tr
+                                    key={t.id}
+                                    className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-opacity ${
+                                      isSummary ? 'bg-slate-100/60 dark:bg-slate-800/60 font-semibold' : ''
+                                    } ${t.done && taskViewFilter === 'all' ? 'opacity-60' : ''}`}
+                                  >
                                     <td className="px-1 py-2 text-center border-r border-slate-200 dark:border-slate-800">
                                       <div className="flex items-center justify-center gap-0.5">
                                         <button
@@ -1829,7 +1947,7 @@
                                         </button>
                                         <button
                                           onClick={() => moveTaskOrder(t.id, "down")}
-                                          disabled={idx === group.tasks.length - 1}
+                                          disabled={idx === group.displayedTasks.length - 1}
                                           className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-[10px]"
                                           title="Move Down"
                                         >
@@ -1877,7 +1995,9 @@
                                           rows={t.name && t.name.length > 40 ? 2 : 1}
                                           value={t.name}
                                           onChange={(e) => updateTaskField(t.id, "name", e.target.value)}
-                                          className="w-full bg-transparent border-b border-transparent hover:border-slate-400 dark:hover:border-slate-600 focus:border-brand-emerald outline-none text-slate-900 dark:text-white font-medium p-0.5 resize-none whitespace-normal break-words leading-relaxed"
+                                          className={`w-full bg-transparent border-b border-transparent hover:border-slate-400 dark:hover:border-slate-600 focus:border-brand-emerald outline-none text-slate-900 dark:text-white font-medium p-0.5 resize-none whitespace-normal break-words leading-relaxed ${
+                                            t.done ? 'line-through text-slate-400 dark:text-slate-500' : ''
+                                          }`}
                                           placeholder="Deliverable title..."
                                         />
                                       </div>
@@ -1970,7 +2090,7 @@
                                     </td>
 
                                     <td className="px-1 py-2 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-[11px]">
-                                      {taskCpm.isCritical ? <span className="text-rose-500 font-bold">0d (CP)</span> : isSummary ? <span className="text-slate-400">—</span> : <span className="text-emerald-500">+{taskCpm.float}d</span>}
+                                      {t.done ? <span className="text-slate-400">Done</span> : taskCpm.isCritical ? <span className="text-rose-500 font-bold">0d (CP)</span> : isSummary ? <span className="text-slate-400">—</span> : <span className="text-emerald-500">+{taskCpm.float}d</span>}
                                     </td>
 
                                     <td className="px-1 py-2 text-center">
@@ -1993,7 +2113,7 @@
                 </div>
               )}
 
-              {/* CARD 2: Dedicated Full-Width Gantt Chart with CLEAN ORTHOGONAL CONNECTOR OBJECTS */}
+              {/* CARD 2: Dedicated Full-Width Gantt Chart synced with Active / All / Completed filter */}
               {activeTab === "gantt" && (
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50 dark:bg-slate-900/50">
@@ -2057,7 +2177,7 @@
                         className="absolute inset-0 pointer-events-none"
                         style={{
                           width: `${cpmSchedule.totalSpanDays * pxPerDay + 260}px`,
-                          height: `${cpmSchedule.tasks.length * 44 + 60}px`
+                          height: `${displayedGanttTasks.length * 44 + 60}px`
                         }}
                       >
                         <defs>
@@ -2068,40 +2188,36 @@
                             <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#10b981" />
                           </marker>
                         </defs>
-                        {cpmSchedule.tasks.map((succ, sIdx) => {
-                          // Mathematically locked to the exact vertical midpoint of row sIdx
+                        {displayedGanttTasks.map((succ, sIdx) => {
                           const sY = 54 + (sIdx * 44) + 16;
                           const sLeft = 260 + succ.es * pxPerDay;
                           const sWidth = Math.max(16, (succ.itemType === "Milestone" ? 0 : succ.duration) * pxPerDay - 4);
                           const sRight = sLeft + sWidth;
 
-                          // Successor Connectors (Exact Midpoints of edges)
                           const sStartConn = { x: sLeft, y: sY };
                           const sFinishConn = { x: succ.itemType === "Milestone" ? sLeft : sRight, y: sY };
 
                           return (succ.predecessors || []).map((pRef, pIdx) => {
-                            const pIdxFound = cpmSchedule.tasks.findIndex(t => t.id === pRef.id);
+                            // Only draw connector if predecessor is also currently rendered in the active filter
+                            const pIdxFound = displayedGanttTasks.findIndex(t => t.id === pRef.id);
                             if (pIdxFound < 0) return null;
-                            const pred = cpmSchedule.tasks[pIdxFound];
-                            // Mathematically locked to the exact vertical midpoint of row pIdxFound
+                            const pred = displayedGanttTasks[pIdxFound];
                             const pY = 54 + (pIdxFound * 44) + 16;
                             const pLeft = 260 + pred.es * pxPerDay;
                             const pWidth = Math.max(16, (pred.itemType === "Milestone" ? 0 : pred.duration) * pxPerDay - 4);
                             const pRight = pLeft + pWidth;
 
-                            // Predecessor Connectors (Exact Midpoints of edges)
                             const pStartConn = { x: pLeft, y: pY };
                             const pFinishConn = { x: pred.itemType === "Milestone" ? pLeft : pRight, y: pY };
 
                             const isCritLink = succ.isCritical && pred.isCritical;
                             const dep = pRef.type || "FS";
 
-                            // Find rightmost bound of all intermediate tasks between pIdxFound and sIdx to avoid passing through them
                             const minIdx = Math.min(pIdxFound, sIdx);
                             const maxIdx = Math.max(pIdxFound, sIdx);
                             let maxIntermediateRight = Math.max(pRight, sRight);
                             for (let k = minIdx; k <= maxIdx; k++) {
-                              const intermediateTask = cpmSchedule.tasks[k];
+                              const intermediateTask = displayedGanttTasks[k];
                               if (intermediateTask) {
                                 const iLeft = 260 + intermediateTask.es * pxPerDay;
                                 const iWidth = Math.max(16, (intermediateTask.itemType === "Milestone" ? 0 : intermediateTask.duration) * pxPerDay - 4);
@@ -2119,41 +2235,34 @@
                               const enterX = sStartConn.x;
 
                               if (enterX >= exitX + 24) {
-                                // Clear forward routing: Drop in midpoint corridor between predecessor finish and successor start
                                 const midX = Math.round((exitX + enterX) / 2);
                                 pathD = `M ${exitX} ${pY} H ${midX} V ${sY} H ${enterX - 2}`;
                               } else {
-                                // Backward loop around intermediate tasks so it never cuts through them
                                 const loopRight = maxIntermediateRight + 16;
                                 const loopLeft = Math.min(exitX, enterX) - 16;
                                 pathD = `M ${exitX} ${pY} H ${loopRight} V ${sY - 14} H ${loopLeft} V ${sY} H ${enterX - 2}`;
                               }
                             } else if (dep === "FF") {
-                              // Finish-to-Finish: Routes along the clean right margin, avoiding intermediate objects
                               const exitX = pFinishConn.x;
                               const enterX = sFinishConn.x;
                               const clearRight = maxIntermediateRight + trunkOffset;
-                              // Aligned combined entry into the right connector
                               pathD = `M ${exitX} ${pY} H ${clearRight} V ${sY} H ${enterX + 2}`;
                             } else if (dep === "SS") {
-                              // Start-to-Start: Routes along the clean left margin
                               const exitX = pStartConn.x;
                               const enterX = sStartConn.x;
                               const clearLeft = Math.min(exitX, enterX) - 16;
                               pathD = `M ${exitX} ${pY} H ${clearLeft} V ${sY} H ${enterX - 2}`;
                             } else {
-                              // Start-to-Finish (SF)
                               const exitX = pStartConn.x;
                               const enterX = sFinishConn.x;
                               const clearRight = maxIntermediateRight + trunkOffset;
                               pathD = `M ${exitX} ${pY} H ${clearRight} V ${sY} H ${enterX + 2}`;
                             }
 
-                            // Distinct dash patterns based on dependency type
                             let dashPattern = "";
-                            if (dep === "FF") dashPattern = "6,4";          // Dashed for Finish-to-Finish
-                            else if (dep === "SS") dashPattern = "8,3,2,3";  // Dash-Dot for Start-to-Start
-                            else if (dep === "SF") dashPattern = "2,3";      // Dotted for Start-to-Finish
+                            if (dep === "FF") dashPattern = "6,4";
+                            else if (dep === "SS") dashPattern = "8,3,2,3";
+                            else if (dep === "SF") dashPattern = "2,3";
 
                             return (
                               <path
@@ -2173,77 +2282,79 @@
                         })}
                       </svg>
 
-                      {/* Deliverable Gantt Rows with Explicit Endpoint Connector Anchor Dots */}
+                      {/* Deliverable Gantt Rows */}
                       <div className="space-y-2">
-                        {cpmSchedule.tasks.map((t) => {
-                          const leftPos = 260 + t.es * pxPerDay;
-                          const widthPx = Math.max(16, (t.itemType === "Milestone" ? 0 : t.duration) * pxPerDay - 4);
-                          const isMilestone = t.itemType === "Milestone";
-                          const isSummary = t.itemType === "Summary";
-                          const taskPrj = data.projects.find(p => p.id === t.projectId);
+                        {displayedGanttTasks.length === 0 ? (
+                          <div className="text-center py-6 text-slate-400 text-xs">
+                            No items match the current "{taskViewFilter}" filter.
+                          </div>
+                        ) : (
+                          displayedGanttTasks.map((t) => {
+                            const leftPos = 260 + t.es * pxPerDay;
+                            const widthPx = Math.max(16, (t.itemType === "Milestone" ? 0 : t.duration) * pxPerDay - 4);
+                            const isMilestone = t.itemType === "Milestone";
+                            const isSummary = t.itemType === "Summary";
+                            const taskPrj = data.projects.find(p => p.id === t.projectId);
 
-                          return (
-                            <div key={t.id} className="flex items-center h-[36px] relative hover:bg-slate-50 dark:hover:bg-slate-800/30 rounded">
-                              <div className="w-[260px] shrink-0 pr-3 truncate text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                                <span className="truncate">
-                                  <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 mr-1.5 font-bold">
-                                    {taskPrj?.code || 'PRJ'}
+                            return (
+                              <div key={t.id} className="flex items-center h-[36px] relative hover:bg-slate-50 dark:hover:bg-slate-800/30 rounded">
+                                <div className="w-[260px] shrink-0 pr-3 truncate text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                                  <span className={`truncate ${t.done ? 'line-through opacity-60' : ''}`}>
+                                    <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 mr-1.5 font-bold">
+                                      {taskPrj?.code || 'PRJ'}
+                                    </span>
+                                    {t.wbs} {t.name}
                                   </span>
-                                  {t.wbs} {t.name}
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-mono ml-1">{isMilestone ? "0d" : `${t.duration}d`}</span>
+                                  <span className="text-[10px] text-slate-400 font-mono ml-1">{isMilestone ? "0d" : `${t.duration}d`}</span>
+                                </div>
+
+                                {isMilestone ? (
+                                  <div
+                                    style={{ left: `${leftPos - 10}px` }}
+                                    className={`absolute w-5 h-5 rotate-45 flex items-center justify-center shadow-md transition z-10 ${
+                                      t.done ? "bg-slate-500" : t.isCritical ? "bg-rose-500" : "bg-brand-emerald"
+                                    }`}
+                                    title={`Milestone: ${t.wbs} ${t.name} (${t.esDate})`}
+                                  >
+                                    <div className="w-1.5 h-1.5 bg-white rounded-full -rotate-45" />
+                                  </div>
+                                ) : isSummary ? (
+                                  <div
+                                    style={{ left: `${leftPos}px`, width: `${widthPx}px` }}
+                                    className="absolute h-3 bg-slate-700 border-t-2 border-b-2 border-slate-400 rounded-sm z-10"
+                                    title={`Summary Task: ${t.wbs} ${t.name}`}
+                                  >
+                                    <div className="absolute -left-1 -top-1 w-2 h-5 bg-slate-400" />
+                                    <div className="absolute -right-1 -top-1 w-2 h-5 bg-slate-400" />
+                                  </div>
+                                ) : (
+                                  <div
+                                    style={{ left: `${leftPos}px`, width: `${widthPx}px` }}
+                                    className={`absolute h-7 rounded-md px-2 flex items-center justify-between text-[10px] font-semibold shadow-sm transition z-10 ${
+                                      t.done
+                                        ? "bg-slate-500 text-white opacity-75"
+                                        : t.isCritical
+                                          ? "bg-rose-600 text-white"
+                                          : "bg-brand-emerald text-brand-navy font-bold"
+                                    }`}
+                                  >
+                                    <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Start Anchor (S)" />
+                                    <span className="truncate">{t.name}</span>
+                                    <span className="text-[9px] opacity-80 ml-1">{t.allocation}%</span>
+                                    <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Finish Anchor (F)" />
+                                  </div>
+                                )}
                               </div>
-
-                              {isMilestone ? (
-                                <div
-                                  style={{ left: `${leftPos - 10}px` }}
-                                  className={`absolute w-5 h-5 rotate-45 flex items-center justify-center shadow-md transition z-10 ${
-                                    t.done ? "bg-slate-500" : t.isCritical ? "bg-rose-500" : "bg-brand-emerald"
-                                  }`}
-                                  title={`Milestone: ${t.wbs} ${t.name} (${t.esDate})`}
-                                >
-                                  <div className="w-1.5 h-1.5 bg-white rounded-full -rotate-45" />
-                                </div>
-                              ) : isSummary ? (
-                                <div
-                                  style={{ left: `${leftPos}px`, width: `${widthPx}px` }}
-                                  className="absolute h-3 bg-slate-700 border-t-2 border-b-2 border-slate-400 rounded-sm z-10"
-                                  title={`Summary Task: ${t.wbs} ${t.name}`}
-                                >
-                                  <div className="absolute -left-1 -top-1 w-2 h-5 bg-slate-400" />
-                                  <div className="absolute -right-1 -top-1 w-2 h-5 bg-slate-400" />
-                                </div>
-                              ) : (
-                                <div
-                                  style={{ left: `${leftPos}px`, width: `${widthPx}px` }}
-                                  className={`absolute h-7 rounded-md px-2 flex items-center justify-between text-[10px] font-semibold shadow-sm transition z-10 ${
-                                    t.done
-                                      ? "bg-slate-500 text-white"
-                                      : t.isCritical
-                                        ? "bg-rose-600 text-white"
-                                        : "bg-brand-emerald text-brand-navy font-bold"
-                                  }`}
-                                >
-                                  {/* Left Start Anchor Port (S) */}
-                                  <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Start Anchor (S)" />
-
-                                  <span className="truncate">{t.name}</span>
-                                  <span className="text-[9px] opacity-80 ml-1">{t.allocation}%</span>
-
-                                  {/* Right Finish Anchor Port (F) */}
-                                  <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Finish Anchor (F)" />
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                            );
+                          })
+                        )}
                       </div>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* OPERATIONS & RECURRING CADENCE DASHBOARD WITH FULLY INLINE-EDITABLE FIELDS */}
+              {/* OPERATIONS & RECURRING CADENCE DASHBOARD */}
               {activeTab === "operations" && (
                 <div className="space-y-5">
                   <form
@@ -2341,7 +2452,7 @@
                     </button>
                   </form>
 
-                  {/* Operations Grid Table with Fully Editable Inline Inputs */}
+                  {/* Operations Grid Table */}
                   <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50">
                       <div>
@@ -2384,7 +2495,6 @@
                                 </span>
                               </td>
 
-                              {/* Editable Operation Name */}
                               <td className="px-4 py-2 font-semibold">
                                 <input
                                   type="text"
@@ -2394,7 +2504,6 @@
                                 />
                               </td>
 
-                              {/* Editable Cadence Dropdown */}
                               <td className="px-4 py-2">
                                 <select
                                   value={op.cadence}
@@ -2408,7 +2517,6 @@
                                 </select>
                               </td>
 
-                              {/* Editable Assigned Workers & Hours */}
                               <td className="px-4 py-2">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {(op.assignments || []).map((asgn, aIdx) => {
@@ -3406,7 +3514,6 @@
 
                 {manageAction !== "list" ? (
                   <form onSubmit={handleProgramProjectSubmit} className="space-y-3 pt-1">
-                    {/* Project Selector when in Edit Active */}
                     {manageAction === "edit" && manageType === "project" && (
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-brand-emerald mb-1">Select Project to Edit</label>
@@ -3422,7 +3529,6 @@
                       </div>
                     )}
 
-                    {/* Program Selector when in Edit Active */}
                     {manageAction === "edit" && manageType === "program" && (
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-brand-emerald mb-1">Select Program to Edit</label>
@@ -3438,7 +3544,6 @@
                       </div>
                     )}
 
-                    {/* Resource Selector when in Edit Active */}
                     {manageAction === "edit" && manageType === "resource" && (
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-brand-emerald mb-1">Select Resource / AI Agent to Edit</label>
@@ -3454,7 +3559,6 @@
                       </div>
                     )}
 
-                    {/* Team Permissions Management */}
                     {manageType === "team" && manageAction === "edit" ? (
                       <div className="space-y-3">
                         <label className="block text-[10px] font-bold uppercase text-brand-emerald">
@@ -3779,8 +3883,8 @@
                       <div className="text-lg font-bold">{cpmSchedule.tasks.length}</div>
                     </div>
                     <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-                      <div className="text-[10px] text-slate-400 font-bold uppercase">Active Operations</div>
-                      <div className="text-lg font-bold text-brand-emerald">{(data.operations || []).filter(o => o.active).length}</div>
+                      <div className="text-[10px] text-slate-400 font-bold uppercase">Completed</div>
+                      <div className="text-lg font-bold text-brand-emerald">{taskStatusCounts.completed} / {taskStatusCounts.total}</div>
                     </div>
                     <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
                       <div className="text-[10px] text-slate-400 font-bold uppercase">Critical Path Count</div>
@@ -3797,7 +3901,7 @@
                     <thead>
                       <tr className="bg-slate-200 dark:bg-slate-800 text-[10px]">
                         <th className="p-2 border border-slate-300 dark:border-slate-700">WBS</th>
-                        <th className="p-2 border border-slate-300 dark:border-slate-700">Type</th>
+                        <th className="p-2 border border-slate-300 dark:border-slate-700">Status</th>
                         <th className="p-2 border border-slate-300 dark:border-slate-700">Deliverable Name</th>
                         <th className="p-2 border border-slate-300 dark:border-slate-700">Start Date</th>
                         <th className="p-2 border border-slate-300 dark:border-slate-700">End Date</th>
@@ -3810,7 +3914,7 @@
                       {cpmSchedule.tasks.map(t => (
                         <tr key={t.id} className={t.isCritical ? "font-bold text-rose-500" : ""}>
                           <td className="p-2 border border-slate-300 dark:border-slate-700 font-mono">{t.wbs}</td>
-                          <td className="p-2 border border-slate-300 dark:border-slate-700">{t.itemType || "Task"}</td>
+                          <td className="p-2 border border-slate-300 dark:border-slate-700">{t.done ? "Done" : t.itemType || "Task"}</td>
                           <td className="p-2 border border-slate-300 dark:border-slate-700">{t.name}</td>
                           <td className="p-2 border border-slate-300 dark:border-slate-700">{t.esDate}</td>
                           <td className="p-2 border border-slate-300 dark:border-slate-700">{t.efDate}</td>
