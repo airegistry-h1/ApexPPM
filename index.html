@@ -98,6 +98,16 @@
     const TODAY_ISO = new Date().toISOString().slice(0, 10);
     const THEME_KEY = "apexpms_theme";
 
+    const DAY_LABELS = [
+      { idx: 0, short: "S", name: "Sun" },
+      { idx: 1, short: "M", name: "Mon" },
+      { idx: 2, short: "T", name: "Tue" },
+      { idx: 3, short: "W", name: "Wed" },
+      { idx: 4, short: "T", name: "Thu" },
+      { idx: 5, short: "F", name: "Fri" },
+      { idx: 6, short: "S", name: "Sat" }
+    ];
+
     // Canadian & US Statutory Holidays (2026) - 2-Day US Thanksgiving Included
     const CA_STAT_HOLIDAYS_2026 = [
       { date: "2026-01-01", name: "New Year's Day (CA/US)" },
@@ -157,6 +167,148 @@
       return parseISO(isoStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
     };
 
+    // Normalize legacy cadence strings or structured recurrence objects into a canonical Google Calendar-style rule
+    const normalizeOpRecurrence = (op) => {
+      if (op.recurrence && typeof op.recurrence === "object") {
+        return {
+          interval: Math.max(1, Number(op.recurrence.interval || 1)),
+          unit: op.recurrence.unit || "week", // "day" | "week" | "month"
+          daysOfWeek: Array.isArray(op.recurrence.daysOfWeek) ? op.recurrence.daysOfWeek : [1, 2, 3, 4, 5],
+          runsPerDay: Math.max(1, Number(op.recurrence.runsPerDay || 1)),
+          startDate: op.recurrence.startDate || "",
+          endType: op.recurrence.endType || "never", // "never" | "on" | "after"
+          endDate: op.recurrence.endDate || "",
+          occurrences: Math.max(1, Number(op.recurrence.occurrences || 10))
+        };
+      }
+      const c = op.cadence || "daily_weekdays";
+      if (c === "daily_7days") {
+        return { interval: 1, unit: "day", daysOfWeek: [0, 1, 2, 3, 4, 5, 6], runsPerDay: 1, startDate: "", endType: "never", endDate: "", occurrences: 10 };
+      }
+      if (c === "twice_daily") {
+        return { interval: 1, unit: "week", daysOfWeek: [1, 2, 3, 4, 5], runsPerDay: 2, startDate: "", endType: "never", endDate: "", occurrences: 10 };
+      }
+      if (c === "weekly_mon") {
+        return { interval: 1, unit: "week", daysOfWeek: [1], runsPerDay: 1, startDate: "", endType: "never", endDate: "", occurrences: 10 };
+      }
+      if (c === "weekly_mwf") {
+        return { interval: 1, unit: "week", daysOfWeek: [1, 3, 5], runsPerDay: 1, startDate: "", endType: "never", endDate: "", occurrences: 10 };
+      }
+      return { interval: 1, unit: "week", daysOfWeek: [1, 2, 3, 4, 5], runsPerDay: 1, startDate: "", endType: "never", endDate: "", occurrences: 10 };
+    };
+
+    const getPresetRecurrence = (presetKey, startDate = "") => {
+      if (presetKey === "daily_7days") {
+        return { interval: 1, unit: "day", daysOfWeek: [0, 1, 2, 3, 4, 5, 6], runsPerDay: 1, startDate, endType: "never", endDate: "", occurrences: 10 };
+      }
+      if (presetKey === "twice_daily") {
+        return { interval: 1, unit: "week", daysOfWeek: [1, 2, 3, 4, 5], runsPerDay: 2, startDate, endType: "never", endDate: "", occurrences: 10 };
+      }
+      if (presetKey === "weekly_mwf") {
+        return { interval: 1, unit: "week", daysOfWeek: [1, 3, 5], runsPerDay: 1, startDate, endType: "never", endDate: "", occurrences: 10 };
+      }
+      if (presetKey === "weekly_mon") {
+        return { interval: 1, unit: "week", daysOfWeek: [1], runsPerDay: 1, startDate, endType: "never", endDate: "", occurrences: 10 };
+      }
+      // default: daily_weekdays
+      return { interval: 1, unit: "week", daysOfWeek: [1, 2, 3, 4, 5], runsPerDay: 1, startDate, endType: "never", endDate: "", occurrences: 10 };
+    };
+
+    const formatRecurrenceLabel = (op) => {
+      const r = normalizeOpRecurrence(op);
+      const runsPrefix = r.runsPerDay > 1 ? `${r.runsPerDay}x ` : "";
+      let core = "";
+
+      if (r.unit === "day") {
+        core = r.interval === 1 ? `${runsPrefix}Daily (7 Days/Wk)` : `${runsPrefix}Every ${r.interval} days`;
+      } else if (r.unit === "week") {
+        const sortedDays = [...new Set(r.daysOfWeek)].sort((a, b) => a - b);
+        const isWeekdays = sortedDays.length === 5 && [1, 2, 3, 4, 5].every((d, idx) => sortedDays[idx] === d);
+        const isAllDays = sortedDays.length === 7;
+        const dayNames = sortedDays.map(d => DAY_LABELS[d]?.name || "").join(", ");
+
+        if (r.interval === 1 && isWeekdays) {
+          core = `${runsPrefix}Daily (Mon – Fri)`;
+        } else if (r.interval === 1 && isAllDays) {
+          core = `${runsPrefix}Daily (7 Days/Wk)`;
+        } else if (r.interval === 1) {
+          core = `${runsPrefix}Weekly on ${dayNames || "Mon"}`;
+        } else {
+          core = `${runsPrefix}Every ${r.interval} wks (${dayNames || "Mon"})`;
+        }
+      } else {
+        core = r.interval === 1 ? `${runsPrefix}Monthly` : `${runsPrefix}Every ${r.interval} months`;
+      }
+
+      if (r.endType === "on" && r.endDate) {
+        core += ` • Until ${formatShortDate(r.endDate)}`;
+      } else if (r.endType === "after") {
+        core += ` • ${r.occurrences} runs`;
+      }
+      return core;
+    };
+
+    // Evaluates whether a recurring operation executes on targetDateISO and returns runsPerDay (0 if not scheduled)
+    const getOperationRunsOnDate = (op, targetDateISO, fallbackAnchorISO) => {
+      if (!op.active) return 0;
+      const r = normalizeOpRecurrence(op);
+      const effectiveStartISO = r.startDate || fallbackAnchorISO || TODAY_ISO;
+
+      if (targetDateISO < effectiveStartISO) return 0;
+      if (r.endType === "on" && r.endDate && targetDateISO > r.endDate) return 0;
+
+      const matchesRule = (iso) => {
+        const dt = parseISO(iso);
+        const dow = dt.getDay();
+        const startDt = parseISO(effectiveStartISO);
+
+        if (r.unit === "day") {
+          const daysDiff = diffDaysISO(effectiveStartISO, iso);
+          return daysDiff >= 0 && (daysDiff % r.interval === 0);
+        }
+
+        if (r.unit === "week") {
+          const daysList = (r.daysOfWeek && r.daysOfWeek.length > 0) ? r.daysOfWeek : [1];
+          if (!daysList.includes(dow)) return false;
+          // Align to Sunday start-of-week so interval stepping across weeks is exact
+          const startWeekSunday = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() - startDt.getDay());
+          const targetWeekSunday = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dt.getDay());
+          const weeksDiff = Math.round((targetWeekSunday - startWeekSunday) / (7 * 86400000));
+          return weeksDiff >= 0 && (weeksDiff % r.interval === 0);
+        }
+
+        if (r.unit === "month") {
+          const monthsDiff = (dt.getFullYear() - startDt.getFullYear()) * 12 + (dt.getMonth() - startDt.getMonth());
+          if (monthsDiff < 0 || (monthsDiff % r.interval !== 0)) return false;
+          return dt.getDate() === startDt.getDate();
+        }
+
+        return false;
+      };
+
+      if (!matchesRule(targetDateISO)) return 0;
+
+      if (r.endType === "after") {
+        const maxRuns = Math.max(1, Number(r.occurrences || 1));
+        let count = 0;
+        let cursor = effectiveStartISO;
+        // Count occurrences from effectiveStartISO up to targetDateISO (capped safely at 1000 days)
+        for (let step = 0; step < 1000 && cursor <= targetDateISO; step++) {
+          if (matchesRule(cursor)) {
+            count++;
+            if (cursor === targetDateISO) {
+              return count <= maxRuns ? r.runsPerDay : 0;
+            }
+            if (count >= maxRuns) return 0;
+          }
+          cursor = addDaysISO(cursor, 1);
+        }
+        return 0;
+      }
+
+      return r.runsPerDay;
+    };
+
     const INITIAL_EMPTY_WORKSPACE = {
       programs: [
         { id: "pgm-1", code: "PGM-01", name: "Main Program", manager: "Program Manager", budget: 100000 }
@@ -175,7 +327,8 @@
         {
           id: "ops-1",
           name: "Daily AI Tech Chronicle Newsletter Digest",
-          cadence: "daily_weekdays",
+          cadence: "weekly_mwf",
+          recurrence: { interval: 1, unit: "week", daysOfWeek: [1, 3, 5], runsPerDay: 1, startDate: "", endType: "never", endDate: "", occurrences: 12 },
           active: true,
           assignments: [
             { name: "Mustafa Nisar", allocation: 25, dailyHours: 2.5 },
@@ -186,6 +339,7 @@
           id: "ops-2",
           name: "Compliance & Dossier Audit Sweeps (2x Daily)",
           cadence: "twice_daily",
+          recurrence: { interval: 1, unit: "week", daysOfWeek: [1, 2, 3, 4, 5], runsPerDay: 2, startDate: "", endType: "never", endDate: "", occurrences: 10 },
           active: true,
           assignments: [
             { name: "Gemini", allocation: 50, dailyHours: 4.0 }
@@ -193,8 +347,9 @@
         },
         {
           id: "ops-3",
-          name: "Weekly Frontier Labs Audit (Mondays)",
+          name: "Weekly Frontier Labs Audit",
           cadence: "weekly_mon",
+          recurrence: { interval: 1, unit: "week", daysOfWeek: [1], runsPerDay: 1, startDate: "", endType: "never", endDate: "", occurrences: 10 },
           active: true,
           assignments: [
             { name: "Gemini", allocation: 30, dailyHours: 2.4 }
@@ -204,6 +359,7 @@
           id: "ops-4",
           name: "Daily Tracker Catalog DB Synchronization",
           cadence: "daily_7days",
+          recurrence: { interval: 1, unit: "day", daysOfWeek: [0, 1, 2, 3, 4, 5, 6], runsPerDay: 1, startDate: "", endType: "never", endDate: "", occurrences: 10 },
           active: true,
           assignments: [
             { name: "Mustafa Nisar", allocation: 15, dailyHours: 1.5 },
@@ -270,7 +426,7 @@
 
       // Drag-and-Drop State for Cross-Project Task Mobility & Row Reordering
       const [draggedTaskId, setDraggedTaskId] = useState(null);
-      const [dragOverTarget, setDragOverTarget] = useState(null); // { type: 'project' | 'task', id: string }
+      const [dragOverTarget, setDragOverTarget] = useState(null);
 
       // Heatmap Metric: "hours" or "percentage"
       const [heatmapMetric, setHeatmapMetric] = useState("hours");
@@ -299,6 +455,10 @@
       const [assignModalTask, setAssignModalTask] = useState(null);
       const [descModalTask, setDescModalTask] = useState(null);
       const [editingOpWorkers, setEditingOpWorkers] = useState(null);
+
+      // Google Calendar-Style Custom Recurrence Modal State
+      // { target: 'new' | opId, opName: string, rule: RecurrenceRule }
+      const [recurrenceModal, setRecurrenceModal] = useState(null);
 
       // Management Form State
       const [manageAction, setManageAction] = useState("edit");
@@ -335,6 +495,7 @@
       // Operations Quick-Add State
       const [newOpName, setNewOpName] = useState("");
       const [newOpCadence, setNewOpCadence] = useState("daily_weekdays");
+      const [newOpRecurrence, setNewOpRecurrence] = useState(() => getPresetRecurrence("daily_weekdays", TODAY_ISO));
       const [newOpResource, setNewOpResource] = useState("");
       const [newOpHours, setNewOpHours] = useState(2.5);
       const [newOpAlloc, setNewOpAlloc] = useState(25);
@@ -474,6 +635,7 @@
               })),
               operations: (row.state.operations || INITIAL_EMPTY_WORKSPACE.operations).map(op => ({
                 ...op,
+                recurrence: normalizeOpRecurrence(op),
                 assignments: op.assignments || [{ name: "Mustafa Nisar", allocation: 25, dailyHours: 2.5 }]
               })),
               risks: row.state.risks || [],
@@ -804,7 +966,7 @@
         });
       }, [cpmSchedule.tasks, taskViewFilter]);
 
-      // Resource Loading Heatmap
+      // Resource Loading Heatmap (Uses Custom Recurrence Evaluator)
       const resourceLoadingMap = useMemo(() => {
         const loading = {};
         (data.resources || []).forEach(r => {
@@ -858,19 +1020,9 @@
 
           for (let d = 0; d < totalHorizonDays; d++) {
             const dateISO = addDaysISO(anchorISO, d);
-            const dt = parseISO(dateISO);
-            const dayOfWeek = dt.getDay();
+            const runsCount = getOperationRunsOnDate(op, dateISO, anchorISO);
 
-            let runsToday = false;
-            if (op.cadence === "daily_7days") {
-              runsToday = true;
-            } else if (op.cadence === "daily_weekdays" || op.cadence === "twice_daily") {
-              runsToday = (dayOfWeek >= 1 && dayOfWeek <= 5);
-            } else if (op.cadence === "weekly_mon") {
-              runsToday = (dayOfWeek === 1);
-            }
-
-            if (runsToday) {
+            if (runsCount > 0) {
               opAssignments.forEach(asgn => {
                 const rName = asgn.name;
                 const cap = getResourceCapacity(rName);
@@ -887,7 +1039,7 @@
                 loading[rName].days[dateISO].totalHours += dailyH;
                 loading[rName].days[dateISO].opsHours += dailyH;
                 loading[rName].days[dateISO].items.push({
-                  type: "Recurring Operation",
+                  type: runsCount > 1 ? `Recurring Operation (${runsCount}x/day)` : "Recurring Operation",
                   name: op.name,
                   hours: dailyH,
                   alloc: Math.round((dailyH / cap.dailyHours) * 100)
@@ -1000,7 +1152,7 @@
         setData(prev => ({ ...prev, tasks: updated }));
       };
 
-      // Cross-Project Task Transfer (via Dropdown or Drop onto Project Banner)
+      // Cross-Project Task Transfer
       const moveTaskToProject = (taskId, targetProjectId) => {
         if (!targetProjectId) return;
         const targetPrjIdx = data.projects.findIndex(p => p.id === targetProjectId);
@@ -1019,7 +1171,7 @@
         });
       };
 
-      // Drag-and-Drop Drop Handler (Supports dropping onto Project Banners OR onto specific Task Rows)
+      // Drag-and-Drop Drop Handler
       const handleTaskDrop = (e, targetType, targetId) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1225,6 +1377,7 @@
           id: "ops-" + Date.now(),
           name: newOpName.trim(),
           cadence: newOpCadence,
+          recurrence: newOpRecurrence,
           active: true,
           assignments: [
             {
@@ -1244,6 +1397,27 @@
           operations: (prev.operations || []).map(o => {
             if (o.id !== opId) return o;
             return { ...o, [field]: value };
+          })
+        }));
+      };
+
+      const applyOperationRecurrence = (opId, presetOrRule) => {
+        setData(prev => ({
+          ...prev,
+          operations: (prev.operations || []).map(o => {
+            if (o.id !== opId) return o;
+            if (typeof presetOrRule === "string") {
+              return {
+                ...o,
+                cadence: presetOrRule,
+                recurrence: getPresetRecurrence(presetOrRule, o.recurrence?.startDate || "")
+              };
+            }
+            return {
+              ...o,
+              cadence: "custom",
+              recurrence: presetOrRule
+            };
           })
         }));
       };
@@ -2481,14 +2655,14 @@
                 </div>
               )}
 
-              {/* OPERATIONS & RECURRING CADENCE DASHBOARD */}
+              {/* OPERATIONS & RECURRING CADENCE DASHBOARD (Google Calendar-Style Custom Recurrence) */}
               {activeTab === "operations" && (
                 <div className="space-y-5">
                   <form
                     onSubmit={handleAddOperation}
                     className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-wrap items-end gap-3 no-print"
                   >
-                    <div className="flex-1 min-w-[220px]">
+                    <div className="flex-1 min-w-[200px]">
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                         Recurring Operation Name
                       </label>
@@ -2496,24 +2670,57 @@
                         type="text"
                         value={newOpName}
                         onChange={(e) => setNewOpName(e.target.value)}
-                        placeholder="e.g. Daily AI Tech Chronicle Newsletter Digest, 2x Daily Audits..."
+                        placeholder="e.g. Certification Training, Daily AI Newsletter, MWF Audits..."
                         className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-[210px]">
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                        Cadence Frequency
+                        Cadence Schedule
                       </label>
-                      <select
-                        value={newOpCadence}
-                        onChange={(e) => setNewOpCadence(e.target.value)}
-                        className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                      >
-                        <option value="daily_weekdays">Daily (Mon - Fri)</option>
-                        <option value="daily_7days">Daily (Every Day / 7 Days)</option>
-                        <option value="twice_daily">2x Daily (Morning & Evening Sweeps)</option>
-                        <option value="weekly_mon">Weekly (Every Monday)</option>
-                      </select>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={newOpCadence}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === "custom") {
+                              setRecurrenceModal({
+                                target: "new",
+                                opName: newOpName || "New Operational Cadence",
+                                rule: { ...newOpRecurrence }
+                              });
+                            } else {
+                              setNewOpCadence(val);
+                              setNewOpRecurrence(getPresetRecurrence(val, newOpRecurrence.startDate || ""));
+                            }
+                          }}
+                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-medium"
+                        >
+                          <option value="daily_weekdays">Daily (Mon – Fri)</option>
+                          <option value="daily_7days">Daily (Every Day / 7 Days)</option>
+                          <option value="twice_daily">2x Daily (Mon – Fri)</option>
+                          <option value="weekly_mwf">Weekly on Mon, Wed, Fri</option>
+                          <option value="weekly_mon">Weekly on Monday</option>
+                          {newOpCadence === "custom" && (
+                            <option value="custom">
+                              {formatRecurrenceLabel({ active: true, recurrence: newOpRecurrence })}
+                            </option>
+                          )}
+                          <option value="custom">Custom...</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setRecurrenceModal({
+                            target: "new",
+                            opName: newOpName || "New Operational Cadence",
+                            rule: { ...newOpRecurrence }
+                          })}
+                          className="px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs text-brand-emerald font-bold shrink-0"
+                          title="Configure custom recurrence days, interval & end date"
+                        >
+                          🔁
+                        </button>
+                      </div>
                     </div>
                     <div className="min-w-[140px]">
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
@@ -2587,7 +2794,7 @@
                           Active Operational Cadences (Runtime Cadence)
                         </h3>
                         <p className="text-[11px] text-slate-500">
-                          Click any field below to edit operation names, change schedules, or adjust assigned worker hours.
+                          Click any operation name, select Custom Recurrence (S M T W T F S, interval, end date), or adjust worker hours.
                         </p>
                       </div>
                       <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 font-semibold border border-emerald-500/20">
@@ -2600,7 +2807,7 @@
                         <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                           <th className="px-4 py-3">STATUS</th>
                           <th className="px-4 py-3 min-w-[220px]">RECURRING OPERATION (CLICK TO EDIT)</th>
-                          <th className="px-4 py-3 min-w-[160px]">CADENCE SCHEDULE</th>
+                          <th className="px-4 py-3 min-w-[230px]">CADENCE SCHEDULE</th>
                           <th className="px-4 py-3 min-w-[240px]">ASSIGNED WORKERS & HOURS</th>
                           <th className="px-3 py-3 text-center">TOGGLE</th>
                           <th className="px-3 py-3 text-center">DEL</th>
@@ -2614,81 +2821,117 @@
                             </td>
                           </tr>
                         ) : (
-                          (data.operations || []).map(op => (
-                            <tr key={op.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                              <td className="px-4 py-3">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${op.active ? 'bg-emerald-500/10 text-emerald-500' : 'bg-slate-500/10 text-slate-400'}`}>
-                                  {op.active ? '● Running' : '○ Paused'}
-                                </span>
-                              </td>
+                          (data.operations || []).map(op => {
+                            const normalizedRule = normalizeOpRecurrence(op);
+                            const scheduleSummary = formatRecurrenceLabel(op);
+                            const isKnownPreset = ["daily_weekdays", "daily_7days", "twice_daily", "weekly_mwf", "weekly_mon"].includes(op.cadence);
 
-                              <td className="px-4 py-2 font-semibold">
-                                <input
-                                  type="text"
-                                  value={op.name}
-                                  onChange={(e) => updateOperationField(op.id, "name", e.target.value)}
-                                  className="w-full bg-transparent border-b border-transparent hover:border-slate-400 dark:hover:border-slate-600 focus:border-brand-emerald outline-none text-slate-900 dark:text-white font-semibold py-1 px-1 rounded"
-                                />
-                              </td>
+                            return (
+                              <tr key={op.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                <td className="px-4 py-3">
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${op.active ? 'bg-emerald-500/10 text-emerald-500' : 'bg-slate-500/10 text-slate-400'}`}>
+                                    {op.active ? '● Running' : '○ Paused'}
+                                  </span>
+                                </td>
 
-                              <td className="px-4 py-2">
-                                <select
-                                  value={op.cadence}
-                                  onChange={(e) => updateOperationField(op.id, "cadence", e.target.value)}
-                                  className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-brand-emerald font-semibold"
-                                >
-                                  <option value="daily_weekdays">Daily (Mon - Fri)</option>
-                                  <option value="daily_7days">Daily (7 Days/Wk)</option>
-                                  <option value="twice_daily">2x Daily (AM & PM)</option>
-                                  <option value="weekly_mon">Weekly (Mondays)</option>
-                                </select>
-                              </td>
+                                <td className="px-4 py-2 font-semibold">
+                                  <input
+                                    type="text"
+                                    value={op.name}
+                                    onChange={(e) => updateOperationField(op.id, "name", e.target.value)}
+                                    className="w-full bg-transparent border-b border-transparent hover:border-slate-400 dark:hover:border-slate-600 focus:border-brand-emerald outline-none text-slate-900 dark:text-white font-semibold py-1 px-1 rounded"
+                                  />
+                                </td>
 
-                              <td className="px-4 py-2">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {(op.assignments || []).map((asgn, aIdx) => {
-                                    const isAg = data.resources?.find(r => r.name === asgn.name)?.isAgent;
-                                    return (
-                                      <span key={aIdx} className={`px-2 py-0.5 rounded text-[10px] font-medium border ${isAg ? 'bg-purple-500/10 text-purple-400 border-purple-500/30' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>
-                                        {isAg ? "🤖 " : ""}{asgn.name} ({asgn.dailyHours || 2.5}h • {asgn.allocation}%)
-                                      </span>
-                                    );
-                                  })}
+                                <td className="px-4 py-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <select
+                                      value={isKnownPreset ? op.cadence : "custom_active"}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (val === "custom_open") {
+                                          setRecurrenceModal({
+                                            target: op.id,
+                                            opName: op.name,
+                                            rule: { ...normalizedRule }
+                                          });
+                                        } else if (val !== "custom_active") {
+                                          applyOperationRecurrence(op.id, val);
+                                        }
+                                      }}
+                                      className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-brand-emerald font-semibold max-w-[210px]"
+                                    >
+                                      {!isKnownPreset && (
+                                        <option value="custom_active">{scheduleSummary}</option>
+                                      )}
+                                      <option value="daily_weekdays">Daily (Mon – Fri)</option>
+                                      <option value="daily_7days">Daily (7 Days/Wk)</option>
+                                      <option value="twice_daily">2x Daily (Mon – Fri)</option>
+                                      <option value="weekly_mwf">Weekly on Mon, Wed, Fri</option>
+                                      <option value="weekly_mon">Weekly on Monday</option>
+                                      <option value="custom_open">Custom...</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => setRecurrenceModal({
+                                        target: op.id,
+                                        opName: op.name,
+                                        rule: { ...normalizedRule }
+                                      })}
+                                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-[10px] text-slate-600 dark:text-slate-300 font-semibold shrink-0"
+                                      title="Customize days of week, interval, runs/day, and end condition"
+                                    >
+                                      Edit Rule
+                                    </button>
+                                  </div>
+                                </td>
+
+                                <td className="px-4 py-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {(op.assignments || []).map((asgn, aIdx) => {
+                                      const isAg = data.resources?.find(r => r.name === asgn.name)?.isAgent;
+                                      return (
+                                        <span key={aIdx} className={`px-2 py-0.5 rounded text-[10px] font-medium border ${isAg ? 'bg-purple-500/10 text-purple-400 border-purple-500/30' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>
+                                          {isAg ? "🤖 " : ""}{asgn.name} ({asgn.dailyHours || 2.5}h • {asgn.allocation}%)
+                                        </span>
+                                      );
+                                    })}
+                                    <button
+                                      onClick={() => setEditingOpWorkers(op)}
+                                      className="px-2 py-0.5 rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 hover:text-brand-emerald text-[10px] font-semibold"
+                                    >
+                                      ⚙️ Edit Workers
+                                    </button>
+                                  </div>
+                                </td>
+
+                                <td className="px-3 py-3 text-center">
                                   <button
-                                    onClick={() => setEditingOpWorkers(op)}
-                                    className="px-2 py-0.5 rounded border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 hover:text-brand-emerald text-[10px] font-semibold"
+                                    onClick={() => toggleOperationActive(op.id)}
+                                    className="text-[11px] px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold transition"
                                   >
-                                    ⚙️ Edit Workers
+                                    {op.active ? "Pause" : "Resume"}
                                   </button>
-                                </div>
-                              </td>
-
-                              <td className="px-3 py-3 text-center">
-                                <button
-                                  onClick={() => toggleOperationActive(op.id)}
-                                  className="text-[11px] px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold transition"
-                                >
-                                  {op.active ? "Pause" : "Resume"}
-                                </button>
-                              </td>
-                              <td className="px-3 py-3 text-center">
-                                <button onClick={() => deleteOperation(op.id)} className="text-slate-400 hover:text-rose-500 font-bold">✕</button>
-                              </td>
-                            </tr>
-                          ))
+                                </td>
+                                <td className="px-3 py-3 text-center">
+                                  <button onClick={() => deleteOperation(op.id)} className="text-slate-400 hover:text-rose-500 font-bold">✕</button>
+                                </td>
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
                   </div>
 
-                  {/* Visual Cadence Runway Canvas */}
+                  {/* Visual Cadence Runway Canvas (Driven by Custom Recurrence Evaluator) */}
                   <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
                     <div className="flex justify-between items-center">
                       <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
                         Rolling 30-Day Cadence Runway Strip
                       </h4>
                       <div className="text-[10px] text-slate-400 font-mono">
-                        Pips indicate scheduled execution runs
+                        Pips reflect custom days-of-week, intervals & end limits
                       </div>
                     </div>
 
@@ -2704,47 +2947,43 @@
                         </div>
 
                         <div className="space-y-2">
-                          {(data.operations || []).map(op => (
-                            <div key={op.id} className="flex items-center h-8 hover:bg-slate-50 dark:hover:bg-slate-800/30 rounded">
-                              <div className="w-[240px] shrink-0 pr-3 truncate text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                                <span className="truncate">{op.name}</span>
-                                <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${op.active ? 'text-brand-emerald font-bold' : 'text-slate-500'}`}>
-                                  {op.active ? 'ON' : 'OFF'}
-                                </span>
-                              </div>
-                              <div className="flex">
-                                {timelineUnits.slice(0, 30).map(u => {
-                                  const dt = parseISO(u.iso);
-                                  const dayOfWeek = dt.getDay();
-                                  let runs = false;
-                                  if (op.active) {
-                                    if (op.cadence === "daily_7days") runs = true;
-                                    else if (op.cadence === "daily_weekdays" || op.cadence === "twice_daily") runs = (dayOfWeek >= 1 && dayOfWeek <= 5);
-                                    else if (op.cadence === "weekly_mon") runs = (dayOfWeek === 1);
-                                  }
+                          {(data.operations || []).map(op => {
+                            const r = normalizeOpRecurrence(op);
+                            return (
+                              <div key={op.id} className="flex items-center h-8 hover:bg-slate-50 dark:hover:bg-slate-800/30 rounded">
+                                <div className="w-[240px] shrink-0 pr-3 truncate text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                                  <span className="truncate" title={formatRecurrenceLabel(op)}>{op.name}</span>
+                                  <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${op.active ? 'text-brand-emerald font-bold' : 'text-slate-500'}`}>
+                                    {op.active ? 'ON' : 'OFF'}
+                                  </span>
+                                </div>
+                                <div className="flex">
+                                  {timelineUnits.slice(0, 30).map(u => {
+                                    const runsCount = getOperationRunsOnDate(op, u.iso, cpmSchedule.anchorDate);
 
-                                  return (
-                                    <div key={u.key} style={{ width: "42px" }} className="shrink-0 h-6 flex items-center justify-center border-r border-slate-200 dark:border-slate-800/40">
-                                      {runs && (
-                                        <div
-                                          className={`w-3 h-3 rounded-full flex items-center justify-center shadow-sm transition ${
-                                            op.cadence === 'twice_daily'
-                                              ? 'bg-purple-500 text-[8px] text-white font-bold ring-2 ring-purple-500/20'
-                                              : op.cadence === 'weekly_mon'
-                                                ? 'bg-amber-400 text-brand-navy font-bold'
-                                                : 'bg-brand-emerald'
-                                          }`}
-                                          title={`${op.name} on ${u.iso} (${op.cadence})`}
-                                        >
-                                          {op.cadence === 'twice_daily' && '2'}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
+                                    return (
+                                      <div key={u.key} style={{ width: "42px" }} className="shrink-0 h-6 flex items-center justify-center border-r border-slate-200 dark:border-slate-800/40">
+                                        {runsCount > 0 && (
+                                          <div
+                                            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-sm transition ${
+                                              runsCount > 1
+                                                ? 'bg-purple-500 text-[8px] text-white font-bold ring-2 ring-purple-500/20'
+                                                : r.unit === 'week' && r.daysOfWeek.length < 5
+                                                  ? 'bg-amber-400 text-brand-navy font-bold'
+                                                  : 'bg-brand-emerald'
+                                            }`}
+                                            title={`${op.name} on ${u.iso}\nSchedule: ${formatRecurrenceLabel(op)}`}
+                                          >
+                                            {runsCount > 1 && runsCount}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -3149,6 +3388,270 @@
               )}
             </main>
           </div>
+
+          {/* GOOGLE CALENDAR-STYLE CUSTOM RECURRENCE MODAL */}
+          {recurrenceModal && (
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+              <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <div>
+                    <h3 className="font-bold text-base text-slate-900 dark:text-white">Custom recurrence</h3>
+                    <p className="text-xs text-slate-500 truncate">{recurrenceModal.opName}</p>
+                  </div>
+                  <button type="button" onClick={() => setRecurrenceModal(null)} className="text-slate-400 hover:text-white">✕</button>
+                </div>
+
+                {/* Start Date */}
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">Starts on</span>
+                  <input
+                    type="date"
+                    value={recurrenceModal.rule.startDate || TODAY_ISO}
+                    onChange={(e) => setRecurrenceModal({
+                      ...recurrenceModal,
+                      rule: { ...recurrenceModal.rule, startDate: e.target.value }
+                    })}
+                    className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                {/* Repeat Every [N] [day / week / month] */}
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">Repeat every</span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      max="52"
+                      value={recurrenceModal.rule.interval}
+                      onChange={(e) => setRecurrenceModal({
+                        ...recurrenceModal,
+                        rule: { ...recurrenceModal.rule, interval: Math.max(1, Number(e.target.value) || 1) }
+                      })}
+                      className="w-16 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-center font-mono text-xs text-slate-900 dark:text-white"
+                    />
+                    <select
+                      value={recurrenceModal.rule.unit}
+                      onChange={(e) => setRecurrenceModal({
+                        ...recurrenceModal,
+                        rule: { ...recurrenceModal.rule, unit: e.target.value }
+                      })}
+                      className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white font-medium"
+                    >
+                      <option value="day">{recurrenceModal.rule.interval > 1 ? "days" : "day"}</option>
+                      <option value="week">{recurrenceModal.rule.interval > 1 ? "weeks" : "week"}</option>
+                      <option value="month">{recurrenceModal.rule.interval > 1 ? "months" : "month"}</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Runs Per Day */}
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">Runs per scheduled day</span>
+                  <select
+                    value={recurrenceModal.rule.runsPerDay}
+                    onChange={(e) => setRecurrenceModal({
+                      ...recurrenceModal,
+                      rule: { ...recurrenceModal.rule, runsPerDay: Number(e.target.value) }
+                    })}
+                    className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white font-medium"
+                  >
+                    <option value="1">1x per day</option>
+                    <option value="2">2x per day (AM & PM)</option>
+                    <option value="3">3x per day</option>
+                    <option value="4">4x per day</option>
+                  </select>
+                </div>
+
+                {/* Repeat On: Circular S M T W T F S Pills */}
+                {recurrenceModal.rule.unit === "week" && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Repeat on</span>
+                      <div className="flex gap-1.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setRecurrenceModal({
+                            ...recurrenceModal,
+                            rule: { ...recurrenceModal.rule, daysOfWeek: [1, 3, 5] }
+                          })}
+                          className="text-brand-emerald hover:underline font-semibold"
+                        >
+                          M/W/F
+                        </button>
+                        <span className="text-slate-500">•</span>
+                        <button
+                          type="button"
+                          onClick={() => setRecurrenceModal({
+                            ...recurrenceModal,
+                            rule: { ...recurrenceModal.rule, daysOfWeek: [1, 2, 3, 4, 5] }
+                          })}
+                          className="text-brand-emerald hover:underline font-semibold"
+                        >
+                          Weekdays
+                        </button>
+                        <span className="text-slate-500">•</span>
+                        <button
+                          type="button"
+                          onClick={() => setRecurrenceModal({
+                            ...recurrenceModal,
+                            rule: { ...recurrenceModal.rule, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] }
+                          })}
+                          className="text-brand-emerald hover:underline font-semibold"
+                        >
+                          All 7
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      {DAY_LABELS.map((d) => {
+                        const isSelected = recurrenceModal.rule.daysOfWeek.includes(d.idx);
+                        return (
+                          <button
+                            key={d.idx}
+                            type="button"
+                            onClick={() => {
+                              const current = recurrenceModal.rule.daysOfWeek;
+                              let next;
+                              if (isSelected) {
+                                // Prevent unselecting the last active day
+                                next = current.length > 1 ? current.filter(x => x !== d.idx) : current;
+                              } else {
+                                next = [...current, d.idx].sort((a, b) => a - b);
+                              }
+                              setRecurrenceModal({
+                                ...recurrenceModal,
+                                rule: { ...recurrenceModal.rule, daysOfWeek: next }
+                              });
+                            }}
+                            title={d.name}
+                            className={`w-9 h-9 rounded-full text-xs font-bold transition flex items-center justify-center ${
+                              isSelected
+                                ? "bg-brand-emerald text-brand-navy shadow-md shadow-emerald-500/20"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+                            }`}
+                          >
+                            {d.short}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Ends Section: Never / On [Date] / After [N] occurrences */}
+                <div className="space-y-2.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Ends</div>
+
+                  <label className="flex items-center gap-3 text-xs cursor-pointer">
+                    <input
+                      type="radio"
+                      name="recEndType"
+                      checked={recurrenceModal.rule.endType === "never"}
+                      onChange={() => setRecurrenceModal({
+                        ...recurrenceModal,
+                        rule: { ...recurrenceModal.rule, endType: "never" }
+                      })}
+                      className="accent-brand-emerald w-4 h-4"
+                    />
+                    <span className="text-slate-800 dark:text-slate-200">Never</span>
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 text-xs cursor-pointer">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="recEndType"
+                        checked={recurrenceModal.rule.endType === "on"}
+                        onChange={() => setRecurrenceModal({
+                          ...recurrenceModal,
+                          rule: {
+                            ...recurrenceModal.rule,
+                            endType: "on",
+                            endDate: recurrenceModal.rule.endDate || addDaysISO(TODAY_ISO, 90)
+                          }
+                        })}
+                        className="accent-brand-emerald w-4 h-4"
+                      />
+                      <span className="text-slate-800 dark:text-slate-200">On</span>
+                    </div>
+                    <input
+                      type="date"
+                      disabled={recurrenceModal.rule.endType !== "on"}
+                      value={recurrenceModal.rule.endDate || addDaysISO(TODAY_ISO, 90)}
+                      onChange={(e) => setRecurrenceModal({
+                        ...recurrenceModal,
+                        rule: { ...recurrenceModal.rule, endType: "on", endDate: e.target.value }
+                      })}
+                      className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white disabled:opacity-40"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 text-xs cursor-pointer">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="recEndType"
+                        checked={recurrenceModal.rule.endType === "after"}
+                        onChange={() => setRecurrenceModal({
+                          ...recurrenceModal,
+                          rule: { ...recurrenceModal.rule, endType: "after" }
+                        })}
+                        className="accent-brand-emerald w-4 h-4"
+                      />
+                      <span className="text-slate-800 dark:text-slate-200">After</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="1"
+                        max="365"
+                        disabled={recurrenceModal.rule.endType !== "after"}
+                        value={recurrenceModal.rule.occurrences}
+                        onChange={(e) => setRecurrenceModal({
+                          ...recurrenceModal,
+                          rule: { ...recurrenceModal.rule, endType: "after", occurrences: Math.max(1, Number(e.target.value) || 1) }
+                        })}
+                        className="w-16 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-2 py-1.5 text-center font-mono text-xs text-slate-900 dark:text-white disabled:opacity-40"
+                      />
+                      <span className="text-slate-500">occurrences</span>
+                    </div>
+                  </label>
+                </div>
+
+                {/* Live Summary Preview */}
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-brand-emerald font-medium">
+                  Summary: {formatRecurrenceLabel({ active: true, recurrence: recurrenceModal.rule })}
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setRecurrenceModal(null)}
+                    className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (recurrenceModal.target === "new") {
+                        setNewOpCadence("custom");
+                        setNewOpRecurrence(recurrenceModal.rule);
+                      } else {
+                        applyOperationRecurrence(recurrenceModal.target, recurrenceModal.rule);
+                      }
+                      setRecurrenceModal(null);
+                    }}
+                    className="px-5 py-2 rounded-xl bg-brand-emerald hover:bg-brand-emeraldHover text-brand-navy font-bold text-xs shadow-sm"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* EDIT WORKERS FOR RECURRING OPERATION MODAL */}
           {editingOpWorkers && (
