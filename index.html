@@ -292,7 +292,6 @@
         const maxRuns = Math.max(1, Number(r.occurrences || 1));
         let count = 0;
         let cursor = effectiveStartISO;
-        // Count occurrences from effectiveStartISO up to targetDateISO (capped safely at 1000 days)
         for (let step = 0; step < 1000 && cursor <= targetDateISO; step++) {
           if (matchesRule(cursor)) {
             count++;
@@ -2794,7 +2793,7 @@
                           Active Operational Cadences (Runtime Cadence)
                         </h3>
                         <p className="text-[11px] text-slate-500">
-                          Click any operation name, select Custom Recurrence (S M T W T F S, interval, end date), or adjust worker hours.
+                          Click any operation name, select Custom Recurrence (Sun–Sat, interval, end date), or adjust worker hours.
                         </p>
                       </div>
                       <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 font-semibold border border-emerald-500/20">
@@ -3406,7 +3405,7 @@
                   <span className="font-semibold text-slate-700 dark:text-slate-300">Starts on</span>
                   <input
                     type="date"
-                    value={recurrenceModal.rule.startDate || TODAY_ISO}
+                    value={recurrenceModal.rule.startDate || cpmSchedule.anchorDate || TODAY_ISO}
                     onChange={(e) => setRecurrenceModal({
                       ...recurrenceModal,
                       rule: { ...recurrenceModal.rule, startDate: e.target.value }
@@ -3463,8 +3462,8 @@
                   </select>
                 </div>
 
-                {/* Repeat On: Circular S M T W T F S Pills */}
-                {recurrenceModal.rule.unit === "week" && (
+                {/* Repeat On: Always visible for Day & Week modes so any day combination (e.g. Mon, Wed, Thu) can be picked immediately */}
+                {(recurrenceModal.rule.unit === "week" || recurrenceModal.rule.unit === "day") && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Repeat on</span>
@@ -3473,7 +3472,7 @@
                           type="button"
                           onClick={() => setRecurrenceModal({
                             ...recurrenceModal,
-                            rule: { ...recurrenceModal.rule, daysOfWeek: [1, 3, 5] }
+                            rule: { ...recurrenceModal.rule, unit: "week", daysOfWeek: [1, 3, 5] }
                           })}
                           className="text-brand-emerald hover:underline font-semibold"
                         >
@@ -3484,7 +3483,7 @@
                           type="button"
                           onClick={() => setRecurrenceModal({
                             ...recurrenceModal,
-                            rule: { ...recurrenceModal.rule, daysOfWeek: [1, 2, 3, 4, 5] }
+                            rule: { ...recurrenceModal.rule, unit: "week", daysOfWeek: [1, 2, 3, 4, 5] }
                           })}
                           className="text-brand-emerald hover:underline font-semibold"
                         >
@@ -3495,7 +3494,7 @@
                           type="button"
                           onClick={() => setRecurrenceModal({
                             ...recurrenceModal,
-                            rule: { ...recurrenceModal.rule, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] }
+                            rule: { ...recurrenceModal.rule, unit: "week", daysOfWeek: [0, 1, 2, 3, 4, 5, 6] }
                           })}
                           className="text-brand-emerald hover:underline font-semibold"
                         >
@@ -3504,35 +3503,35 @@
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="grid grid-cols-7 gap-1.5 pt-1">
                       {DAY_LABELS.map((d) => {
-                        const isSelected = recurrenceModal.rule.daysOfWeek.includes(d.idx);
+                        const activeDays = recurrenceModal.rule.unit === "day"
+                          ? [0, 1, 2, 3, 4, 5, 6]
+                          : recurrenceModal.rule.daysOfWeek;
+                        const isSelected = activeDays.includes(d.idx);
                         return (
                           <button
                             key={d.idx}
                             type="button"
                             onClick={() => {
-                              const current = recurrenceModal.rule.daysOfWeek;
                               let next;
                               if (isSelected) {
-                                // Prevent unselecting the last active day
-                                next = current.length > 1 ? current.filter(x => x !== d.idx) : current;
+                                next = activeDays.length > 1 ? activeDays.filter(x => x !== d.idx) : activeDays;
                               } else {
-                                next = [...current, d.idx].sort((a, b) => a - b);
+                                next = [...activeDays, d.idx].sort((a, b) => a - b);
                               }
                               setRecurrenceModal({
                                 ...recurrenceModal,
-                                rule: { ...recurrenceModal.rule, daysOfWeek: next }
+                                rule: { ...recurrenceModal.rule, unit: "week", daysOfWeek: next }
                               });
                             }}
-                            title={d.name}
-                            className={`w-9 h-9 rounded-full text-xs font-bold transition flex items-center justify-center ${
+                            className={`py-2 rounded-xl text-[11px] font-bold transition flex flex-col items-center justify-center ${
                               isSelected
                                 ? "bg-brand-emerald text-brand-navy shadow-md shadow-emerald-500/20"
                                 : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
                             }`}
                           >
-                            {d.short}
+                            <span>{d.name}</span>
                           </button>
                         );
                       })}
