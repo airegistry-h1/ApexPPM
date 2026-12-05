@@ -108,8 +108,9 @@
       { idx: 6, short: "S", name: "Sat" }
     ];
 
-    // Canadian & US Statutory Holidays (2026) - 2-Day US Thanksgiving Included
-    const CA_STAT_HOLIDAYS_2026 = [
+    // Canadian (Alberta) Statutory Holidays: 2026, 2027, 2028
+    const CA_STAT_HOLIDAYS = [
+      // 2026
       { date: "2026-01-01", name: "New Year's Day (CA/US)" },
       { date: "2026-02-16", name: "Family Day (AB)" },
       { date: "2026-04-03", name: "Good Friday (CA)" },
@@ -119,10 +120,38 @@
       { date: "2026-09-07", name: "Labour Day (CA/US)" },
       { date: "2026-10-12", name: "Thanksgiving (CA)" },
       { date: "2026-11-11", name: "Remembrance Day (CA)" },
-      { date: "2026-12-25", name: "Christmas Day (CA/US)" }
+      { date: "2026-12-25", name: "Christmas Day (CA/US)" },
+      // 2027
+      { date: "2027-01-01", name: "New Year's Day (CA/US)" },
+      { date: "2027-02-15", name: "Family Day (AB)" },
+      { date: "2027-03-26", name: "Good Friday (CA)" },
+      { date: "2027-05-24", name: "Victoria Day (CA)" },
+      { date: "2027-07-01", name: "Canada Day (CA)" },
+      { date: "2027-08-02", name: "Heritage Day (AB)" },
+      { date: "2027-09-06", name: "Labour Day (CA/US)" },
+      { date: "2027-10-11", name: "Thanksgiving (CA)" },
+      { date: "2027-11-11", name: "Remembrance Day (CA)" },
+      { date: "2027-12-25", name: "Christmas Day (CA/US)" },
+      { date: "2027-12-27", name: "Christmas Day Observed (CA)" },
+      // 2028
+      { date: "2028-01-01", name: "New Year's Day (CA/US)" },
+      { date: "2028-01-03", name: "New Year's Day Observed (CA)" },
+      { date: "2028-02-21", name: "Family Day (AB)" },
+      { date: "2028-04-14", name: "Good Friday (CA)" },
+      { date: "2028-05-22", name: "Victoria Day (CA)" },
+      { date: "2028-07-01", name: "Canada Day (CA)" },
+      { date: "2028-07-03", name: "Canada Day Observed (CA)" },
+      { date: "2028-08-07", name: "Heritage Day (AB)" },
+      { date: "2028-09-04", name: "Labour Day (CA/US)" },
+      { date: "2028-10-09", name: "Thanksgiving (CA)" },
+      { date: "2028-11-11", name: "Remembrance Day (CA)" },
+      { date: "2028-11-13", name: "Remembrance Day Observed (CA)" },
+      { date: "2028-12-25", name: "Christmas Day (CA/US)" }
     ];
 
-    const US_STAT_HOLIDAYS_2026 = [
+    // US Federal Statutory Holidays (with 2-Day Thanksgiving): 2026, 2027, 2028
+    const US_STAT_HOLIDAYS = [
+      // 2026
       { date: "2026-01-01", name: "New Year's Day (US/CA)" },
       { date: "2026-01-19", name: "Martin Luther King Jr. Day (US)" },
       { date: "2026-02-16", name: "Presidents' Day (US)" },
@@ -134,7 +163,37 @@
       { date: "2026-11-11", name: "Veterans Day (US)" },
       { date: "2026-11-26", name: "Thanksgiving Day (US)" },
       { date: "2026-11-27", name: "Day After Thanksgiving (US)" },
-      { date: "2026-12-25", name: "Christmas Day (US/CA)" }
+      { date: "2026-12-25", name: "Christmas Day (US/CA)" },
+      // 2027
+      { date: "2027-01-01", name: "New Year's Day (US/CA)" },
+      { date: "2027-01-18", name: "Martin Luther King Jr. Day (US)" },
+      { date: "2027-02-15", name: "Presidents' Day (US)" },
+      { date: "2027-05-31", name: "Memorial Day (US)" },
+      { date: "2027-06-18", name: "Juneteenth Observed (US)" },
+      { date: "2027-06-19", name: "Juneteenth (US)" },
+      { date: "2027-07-04", name: "Independence Day (US)" },
+      { date: "2027-07-05", name: "Independence Day Observed (US)" },
+      { date: "2027-09-06", name: "Labor Day (US/CA)" },
+      { date: "2027-10-11", name: "Columbus Day (US)" },
+      { date: "2027-11-11", name: "Veterans Day (US)" },
+      { date: "2027-11-25", name: "Thanksgiving Day (US)" },
+      { date: "2027-11-26", name: "Day After Thanksgiving (US)" },
+      { date: "2027-12-24", name: "Christmas Day Observed (US)" },
+      { date: "2027-12-25", name: "Christmas Day (US/CA)" },
+      // 2028
+      { date: "2028-01-01", name: "New Year's Day (US/CA)" },
+      { date: "2028-01-17", name: "Martin Luther King Jr. Day (US)" },
+      { date: "2028-02-21", name: "Presidents' Day (US)" },
+      { date: "2028-05-29", name: "Memorial Day (US)" },
+      { date: "2028-06-19", name: "Juneteenth (US)" },
+      { date: "2028-07-04", name: "Independence Day (US)" },
+      { date: "2028-09-04", name: "Labor Day (US/CA)" },
+      { date: "2028-10-09", name: "Columbus Day (US)" },
+      { date: "2028-11-10", name: "Veterans Day Observed (US)" },
+      { date: "2028-11-11", name: "Veterans Day (US)" },
+      { date: "2028-11-23", name: "Thanksgiving Day (US)" },
+      { date: "2028-11-24", name: "Day After Thanksgiving (US)" },
+      { date: "2028-12-25", name: "Christmas Day (US/CA)" }
     ];
 
     const parseISO = (str) => {
@@ -167,16 +226,67 @@
       return parseISO(isoStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
     };
 
+    // Working Day Helpers (Excludes Sat, Sun, and Active Statutory Holidays)
+    const isWorkingDay = (isoStr, holidaySet) => {
+      const dt = parseISO(isoStr);
+      const dow = dt.getDay();
+      if (dow === 0 || dow === 6) return false;
+      if (holidaySet && holidaySet.has(isoStr)) return false;
+      return true;
+    };
+
+    const addWorkingDaysISO = (startISO, workDays, holidaySet) => {
+      const count = Math.ceil(Number(workDays || 0));
+      if (count === 0) return startISO;
+      let cursor = startISO;
+      let remaining = Math.abs(count);
+      const step = count > 0 ? 1 : -1;
+      let guard = 0;
+      while (remaining > 0 && guard < 1500) {
+        guard++;
+        cursor = addDaysISO(cursor, step);
+        if (isWorkingDay(cursor, holidaySet)) {
+          remaining--;
+        }
+      }
+      return cursor;
+    };
+
+    const diffWorkingDaysISO = (startISO, endISO, holidaySet) => {
+      if (!startISO || !endISO || startISO === endISO) return 0;
+      const forward = endISO > startISO;
+      let cursor = startISO;
+      let count = 0;
+      let guard = 0;
+      while (cursor !== endISO && guard < 1500) {
+        guard++;
+        cursor = addDaysISO(cursor, forward ? 1 : -1);
+        if (isWorkingDay(cursor, holidaySet)) {
+          count += forward ? 1 : -1;
+        }
+      }
+      return Math.max(0, count);
+    };
+
+    const computeTaskEndDate = (startISO, duration, durationMode, holidaySet) => {
+      const dur = Number(duration || 0);
+      if (dur <= 0) return startISO;
+      if (durationMode === "calendar") {
+        return addDaysISO(startISO, Math.ceil(dur));
+      }
+      return addWorkingDaysISO(startISO, dur, holidaySet);
+    };
+
     // Normalize legacy cadence strings or structured recurrence objects into a canonical Google Calendar-style rule
     const normalizeOpRecurrence = (op) => {
       if (op.recurrence && typeof op.recurrence === "object") {
         return {
           interval: Math.max(1, Number(op.recurrence.interval || 1)),
-          unit: op.recurrence.unit || "week", // "day" | "week" | "month"
+          unit: op.recurrence.unit || "week",
           daysOfWeek: Array.isArray(op.recurrence.daysOfWeek) ? op.recurrence.daysOfWeek : [1, 2, 3, 4, 5],
           runsPerDay: Math.max(1, Number(op.recurrence.runsPerDay || 1)),
           startDate: op.recurrence.startDate || "",
-          endType: op.recurrence.endType || "never", // "never" | "on" | "after"
+          endType: op.recurrence.endType || "never",
           endDate: op.recurrence.endDate || "",
           occurrences: Math.max(1, Number(op.recurrence.occurrences || 10))
         };
@@ -210,7 +320,6 @@
       if (presetKey === "weekly_mon") {
         return { interval: 1, unit: "week", daysOfWeek: [1], runsPerDay: 1, startDate, endType: "never", endDate: "", occurrences: 10 };
       }
-      // default: daily_weekdays
       return { interval: 1, unit: "week", daysOfWeek: [1, 2, 3, 4, 5], runsPerDay: 1, startDate, endType: "never", endDate: "", occurrences: 10 };
     };
 
@@ -248,7 +357,6 @@
       return core;
     };
 
-    // Evaluates whether a recurring operation executes on targetDateISO and returns runsPerDay (0 if not scheduled)
     const getOperationRunsOnDate = (op, targetDateISO, fallbackAnchorISO) => {
       if (!op.active) return 0;
       const r = normalizeOpRecurrence(op);
@@ -270,7 +378,6 @@
         if (r.unit === "week") {
           const daysList = (r.daysOfWeek && r.daysOfWeek.length > 0) ? r.daysOfWeek : [1];
           if (!daysList.includes(dow)) return false;
-          // Align to Sunday start-of-week so interval stepping across weeks is exact
           const startWeekSunday = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() - startDt.getDay());
           const targetWeekSunday = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dt.getDay());
           const weeksDiff = Math.round((targetWeekSunday - startWeekSunday) / (7 * 86400000));
@@ -423,7 +530,7 @@
       const [activeTab, setActiveTab] = useState("gantt");
       const [taskViewFilter, setTaskViewFilter] = useState("active"); // "active" | "all" | "completed"
 
-      // Drag-and-Drop State for Cross-Project Task Mobility & Row Reordering
+      // Drag-and-Drop State
       const [draggedTaskId, setDraggedTaskId] = useState(null);
       const [dragOverTarget, setDragOverTarget] = useState(null);
 
@@ -435,17 +542,21 @@
       const [holidayRegion, setHolidayRegion] = useState("BOTH");
 
       const activeStatHolidays = useMemo(() => {
-        if (holidayRegion === "CA_AB") return CA_STAT_HOLIDAYS_2026;
-        if (holidayRegion === "US") return US_STAT_HOLIDAYS_2026;
+        if (holidayRegion === "CA_AB") return CA_STAT_HOLIDAYS;
+        if (holidayRegion === "US") return US_STAT_HOLIDAYS;
         if (holidayRegion === "BOTH") {
           const map = {};
-          [...CA_STAT_HOLIDAYS_2026, ...US_STAT_HOLIDAYS_2026].forEach(h => {
+          [...CA_STAT_HOLIDAYS, ...US_STAT_HOLIDAYS].forEach(h => {
             map[h.date] = map[h.date] ? `${map[h.date]} & ${h.name}` : h.name;
           });
           return Object.keys(map).map(date => ({ date, name: map[date] }));
         }
         return [];
       }, [holidayRegion]);
+
+      const activeHolidaySet = useMemo(() => {
+        return new Set(activeStatHolidays.map(h => h.date));
+      }, [activeStatHolidays]);
 
       // Modals
       const [showManageModal, setShowManageModal] = useState(false);
@@ -454,9 +565,6 @@
       const [assignModalTask, setAssignModalTask] = useState(null);
       const [descModalTask, setDescModalTask] = useState(null);
       const [editingOpWorkers, setEditingOpWorkers] = useState(null);
-
-      // Google Calendar-Style Custom Recurrence Modal State
-      // { target: 'new' | opId, opName: string, rule: RecurrenceRule }
       const [recurrenceModal, setRecurrenceModal] = useState(null);
 
       // Management Form State
@@ -481,12 +589,13 @@
       const [newMemberEmail, setNewMemberEmail] = useState("");
       const [newMemberRole, setNewMemberRole] = useState("Editor");
 
-      // Quick-Add Inputs
+      // Quick-Add Inputs (Includes Working vs Calendar Days Mode)
       const [qaType, setQaType] = useState("Task");
       const [qaWbs, setQaWbs] = useState("");
       const [qaName, setQaName] = useState("");
       const [qaStartDate, setQaStartDate] = useState(TODAY_ISO);
       const [qaDuration, setQaDuration] = useState("1");
+      const [qaDurationMode, setQaDurationMode] = useState("working"); // "working" | "calendar"
       const [qaResource, setQaResource] = useState("");
       const [qaHoursPerDay, setQaHoursPerDay] = useState(10);
       const [qaAllocation, setQaAllocation] = useState(100);
@@ -663,13 +772,15 @@
                   });
                 }
                 const durVal = Number(t.duration !== undefined ? t.duration : 1);
+                const dMode = t.durationMode || "working";
                 const sDate = t.startDate || TODAY_ISO;
-                const eDate = t.endDate || (isM ? sDate : addDaysISO(sDate, Math.ceil(durVal)));
+                const eDate = t.endDate || (isM ? sDate : computeTaskEndDate(sDate, durVal, dMode, activeHolidaySet));
 
                 return {
                   ...t,
                   startDate: sDate,
                   endDate: eDate,
+                  durationMode: dMode,
                   itemType: t.itemType || (isM ? "Milestone" : "Task"),
                   description: t.description || "",
                   duration: durVal,
@@ -783,7 +894,7 @@
         return data.projects.filter(p => p.programId === selectedProgramId);
       }, [data.projects, selectedProgramId]);
 
-      // Project Grouping (All tasks for CPM integrity + completion rollup stats)
+      // Project Grouping
       const groupedVisibleTasks = useMemo(() => {
         const activeProjects = selectedProjectId !== "ALL"
           ? data.projects.filter(p => p.id === selectedProjectId)
@@ -807,7 +918,6 @@
         return groupedVisibleTasks.flatMap(g => g.tasks);
       }, [groupedVisibleTasks]);
 
-      // Task Status Counts for Segmented Filter Badges
       const taskStatusCounts = useMemo(() => {
         const total = visibleTasks.length;
         const completed = visibleTasks.filter(t => t.done).length;
@@ -815,7 +925,6 @@
         return { total, completed, active };
       }, [visibleTasks]);
 
-      // Render-Layer Filtered Project Groups (Active / All / Completed)
       const displayedGroupedTasks = useMemo(() => {
         return groupedVisibleTasks.map(g => {
           const filtered = g.tasks.filter(t => {
@@ -830,7 +939,7 @@
         }).filter(g => g.displayedTasks.length > 0 || selectedProjectId !== "ALL" || draggedTaskId !== null);
       }, [groupedVisibleTasks, taskViewFilter, selectedProjectId, draggedTaskId]);
 
-      // CPM Engine
+      // CPM Engine (Honors Working Days vs Calendar Days per task)
       const cpmSchedule = useMemo(() => {
         if (visibleTasks.length === 0) {
           return { tasks: [], anchorDate: TODAY_ISO, totalSpanDays: 105, criticalCount: 0, rawMap: {} };
@@ -840,13 +949,17 @@
         data.tasks.forEach(t => {
           const isMilestone = t.itemType === "Milestone" || Number(t.duration) === 0;
           const dur = isMilestone ? 0 : Math.max(0.01, Number(t.duration || 1));
+          const dMode = t.durationMode || "working";
           const sDate = t.startDate || TODAY_ISO;
-          const eDate = t.endDate || (isMilestone ? sDate : addDaysISO(sDate, Math.ceil(dur)));
+          const eDate = isMilestone
+            ? sDate
+            : (t.endDate || computeTaskEndDate(sDate, dur, dMode, activeHolidaySet));
 
           taskMap[t.id] = {
             ...t,
             itemType: t.itemType || (isMilestone ? "Milestone" : "Task"),
             duration: dur,
+            durationMode: dMode,
             assignments: t.assignments || [{ name: t.resource || "Lead", allocation: Number(t.allocation || 100), dailyHours: 8 }],
             predecessors: t.predecessors || (t.predecessorId ? [{ id: t.predecessorId, type: t.depType || "FS", lag: Number(t.lag || 0) }] : []),
             esDate: sDate,
@@ -872,15 +985,35 @@
 
                 if (dep === "FS") candidateStart = addDaysISO(pred.efDate, lag);
                 else if (dep === "SS") candidateStart = addDaysISO(pred.esDate, lag);
-                else if (dep === "FF") candidateStart = addDaysISO(addDaysISO(pred.efDate, lag), -Math.ceil(t.duration));
-                else if (dep === "SF") candidateStart = addDaysISO(addDaysISO(pred.esDate, lag), -Math.ceil(t.duration));
+                else if (dep === "FF") {
+                  const targetEnd = addDaysISO(pred.efDate, lag);
+                  candidateStart = t.durationMode === "calendar"
+                    ? addDaysISO(targetEnd, -Math.ceil(t.duration))
+                    : addWorkingDaysISO(targetEnd, -Math.ceil(t.duration), activeHolidaySet);
+                } else if (dep === "SF") {
+                  const targetEnd = addDaysISO(pred.esDate, lag);
+                  candidateStart = t.durationMode === "calendar"
+                    ? addDaysISO(targetEnd, -Math.ceil(t.duration))
+                    : addWorkingDaysISO(targetEnd, -Math.ceil(t.duration), activeHolidaySet);
+                }
+
+                // If task runs on working days, advance candidateStart to next working day if it lands on weekend/holiday
+                if (t.durationMode !== "calendar" && t.itemType !== "Milestone") {
+                  let guard = 0;
+                  while (!isWorkingDay(candidateStart, activeHolidaySet) && guard < 30) {
+                    candidateStart = addDaysISO(candidateStart, 1);
+                    guard++;
+                  }
+                }
 
                 if (candidateStart > latestReqStart) latestReqStart = candidateStart;
               });
 
               if (latestReqStart !== t.esDate) {
                 t.esDate = latestReqStart;
-                t.efDate = t.itemType === "Milestone" ? latestReqStart : addDaysISO(latestReqStart, Math.ceil(t.duration));
+                t.efDate = t.itemType === "Milestone"
+                  ? latestReqStart
+                  : computeTaskEndDate(latestReqStart, t.duration, t.durationMode, activeHolidaySet);
                 changed = true;
               }
             }
@@ -911,12 +1044,14 @@
 
         visibleNodes.forEach(t => {
           t.es = Math.max(0, diffDaysISO(earliestISO, t.esDate || TODAY_ISO));
-          t.ef = t.es + (t.itemType === "Milestone" ? 0 : t.duration);
+          const calendarSpan = t.itemType === "Milestone" ? 0 : Math.max(0.25, diffDaysISO(t.esDate, t.efDate));
+          t.ef = t.es + calendarSpan;
+          t.calendarSpan = calendarSpan;
         });
 
         // Backward Pass
         const maxEF = Math.max(...visibleNodes.map(n => n.ef), 1);
-        visibleNodes.forEach(n => { n.lf = maxEF; n.ls = n.lf - n.duration; });
+        visibleNodes.forEach(n => { n.lf = maxEF; n.ls = n.lf - n.calendarSpan; });
 
         for (let i = 0; i < visibleNodes.length + 2; i++) {
           visibleNodes.forEach(n => {
@@ -930,14 +1065,14 @@
                 let reqLF = maxEF;
 
                 if (dep === "FS") reqLF = succ.ls - lag;
-                else if (dep === "SS") reqLF = succ.ls - lag + n.duration;
+                else if (dep === "SS") reqLF = succ.ls - lag + n.calendarSpan;
                 else if (dep === "FF") reqLF = succ.lf - lag;
-                else if (dep === "SF") reqLF = succ.lf - lag + n.duration;
+                else if (dep === "SF") reqLF = succ.lf - lag + n.calendarSpan;
 
                 if (reqLF < minLF) minLF = reqLF;
               });
               n.lf = minLF;
-              n.ls = n.lf - n.duration;
+              n.ls = n.lf - n.calendarSpan;
             }
           });
         }
@@ -954,7 +1089,7 @@
           criticalCount: visibleNodes.filter(n => n.isCritical).length,
           rawMap: taskMap
         };
-      }, [visibleTasks, data.tasks]);
+      }, [visibleTasks, data.tasks, activeHolidaySet]);
 
       // Render-Layer Filtered Gantt Tasks
       const displayedGanttTasks = useMemo(() => {
@@ -965,7 +1100,7 @@
         });
       }, [cpmSchedule.tasks, taskViewFilter]);
 
-      // Resource Loading Heatmap (Uses Custom Recurrence Evaluator)
+      // Resource Loading Heatmap (Skips weekends/holidays on Working-Day tasks)
       const resourceLoadingMap = useMemo(() => {
         const loading = {};
         (data.resources || []).forEach(r => {
@@ -980,11 +1115,15 @@
         data.tasks.forEach(task => {
           if (task.done || task.itemType === "Milestone" || task.itemType === "Summary") return;
           const start = task.startDate || TODAY_ISO;
-          const dur = Math.max(1, Math.ceil(Number(task.duration || 1)));
+          const dMode = task.durationMode || "working";
+          const end = task.endDate || computeTaskEndDate(start, task.duration || 1, dMode, activeHolidaySet);
+          const spanDays = Math.max(1, diffDaysISO(start, end));
           const taskAssignments = task.assignments || [{ name: task.resource || "Lead", allocation: Number(task.allocation || 100) }];
 
-          for (let d = 0; d < dur; d++) {
+          for (let d = 0; d < spanDays; d++) {
             const dateISO = addDaysISO(start, d);
+            if (dMode === "working" && !isWorkingDay(dateISO, activeHolidaySet)) continue;
+
             taskAssignments.forEach(asgn => {
               const rName = asgn.name;
               const cap = getResourceCapacity(rName);
@@ -1058,7 +1197,7 @@
         });
 
         return loading;
-      }, [data.tasks, data.resources, data.operations, cpmSchedule.anchorDate, cpmSchedule.totalSpanDays]);
+      }, [data.tasks, data.resources, data.operations, cpmSchedule.anchorDate, cpmSchedule.totalSpanDays, activeHolidaySet]);
 
       // Timeline scale generator
       const timelineUnits = useMemo(() => {
@@ -1069,12 +1208,14 @@
           return Array.from({ length: totalDays }, (_, i) => {
             const iso = addDaysISO(anchor, i);
             const holiday = activeStatHolidays.find(h => h.date === iso);
+            const dow = parseISO(iso).getDay();
             return {
               key: i,
               label: formatShortDate(iso),
               subLabel: `D${i + 1}`,
               iso,
               widthPx: 42,
+              isWeekend: dow === 0 || dow === 6,
               isHoliday: !!holiday,
               holidayName: holiday?.name
             };
@@ -1120,7 +1261,7 @@
             const holidaysInQ = activeStatHolidays.filter(h => h.date >= startISO && h.date <= endISO);
             return {
               key: i,
-              label: `Q${Math.floor(i % 4) + 1} '26`,
+              label: `Q${Math.floor(i % 4) + 1} '${String(parseISO(startISO).getFullYear()).slice(2)}`,
               subLabel: formatShortDate(startISO),
               iso: startISO,
               widthPx: 160,
@@ -1151,7 +1292,6 @@
         setData(prev => ({ ...prev, tasks: updated }));
       };
 
-      // Cross-Project Task Transfer
       const moveTaskToProject = (taskId, targetProjectId) => {
         if (!targetProjectId) return;
         const targetPrjIdx = data.projects.findIndex(p => p.id === targetProjectId);
@@ -1170,7 +1310,6 @@
         });
       };
 
-      // Drag-and-Drop Drop Handler
       const handleTaskDrop = (e, targetType, targetId) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1211,7 +1350,7 @@
         }
       };
 
-      // Add Deliverable
+      // Add Deliverable (Computes end date based on Working vs Calendar days)
       const handleAddItem = (e) => {
         e.preventDefault();
         if (!qaName.trim()) return;
@@ -1227,7 +1366,7 @@
         const suggestedWbs = `${pSeq}.${prjTasks.length + 1}`;
 
         const verifiedStart = qaStartDate || TODAY_ISO;
-        const verifiedEnd = isMilestone ? verifiedStart : addDaysISO(verifiedStart, Math.ceil(parsedDur));
+        const verifiedEnd = isMilestone ? verifiedStart : computeTaskEndDate(verifiedStart, parsedDur, qaDurationMode, activeHolidaySet);
         const hoursVal = Number(qaHoursPerDay || (cap.dailyHours * (Number(qaAllocation || 100) / 100)));
 
         const newItem = {
@@ -1240,6 +1379,7 @@
           startDate: verifiedStart,
           endDate: verifiedEnd,
           duration: parsedDur,
+          durationMode: qaDurationMode,
           predecessors: [],
           assignments: [{
             name: assignedRes,
@@ -1259,13 +1399,14 @@
         setQaWbs("");
       };
 
-      // Field Update
+      // Field Update (Recalculates End Date & Duration accurately for Working vs Calendar days)
       const updateTaskField = (taskId, field, value) => {
         setData(prev => ({
           ...prev,
           tasks: prev.tasks.map(t => {
             if (t.id !== taskId) return t;
             const updated = { ...t };
+            const dMode = updated.durationMode || "working";
 
             if (field === "itemType") {
               updated.itemType = value;
@@ -1275,8 +1416,13 @@
               } else if (value === "Task") {
                 if (Number(updated.duration) <= 0) {
                   updated.duration = 1;
-                  updated.endDate = addDaysISO(updated.startDate, 1);
+                  updated.endDate = computeTaskEndDate(updated.startDate, 1, dMode, activeHolidaySet);
                 }
+              }
+            } else if (field === "durationMode") {
+              updated.durationMode = value;
+              if (updated.itemType !== "Milestone" && Number(updated.duration) > 0) {
+                updated.endDate = computeTaskEndDate(updated.startDate, updated.duration, value, activeHolidaySet);
               }
             } else if (field === "duration") {
               const parsed = parseFloat(value);
@@ -1287,14 +1433,18 @@
               } else {
                 updated.duration = parsed;
                 if (updated.itemType === "Milestone") updated.itemType = "Task";
-                updated.endDate = addDaysISO(updated.startDate, Math.ceil(parsed));
+                updated.endDate = computeTaskEndDate(updated.startDate, parsed, dMode, activeHolidaySet);
               }
             } else if (field === "startDate") {
               updated.startDate = value;
-              updated.endDate = updated.itemType === "Milestone" ? value : addDaysISO(value, Math.ceil(updated.duration));
+              updated.endDate = updated.itemType === "Milestone"
+                ? value
+                : computeTaskEndDate(value, updated.duration, dMode, activeHolidaySet);
             } else if (field === "endDate") {
               updated.endDate = value;
-              const diff = diffDaysISO(updated.startDate || TODAY_ISO, value);
+              const diff = dMode === "calendar"
+                ? diffDaysISO(updated.startDate || TODAY_ISO, value)
+                : diffWorkingDaysISO(updated.startDate || TODAY_ISO, value, activeHolidaySet);
               if (diff > 0) {
                 updated.duration = diff;
                 if (updated.itemType === "Milestone") updated.itemType = "Task";
@@ -1692,7 +1842,7 @@
               </div>
 
               <div className="text-xs text-slate-400 leading-relaxed">
-                Welcome to your multi-tenant PPM workspace. Flexible Hours & Allocation resource loading, AI agent capacities, and CPM scheduling powered by your secure DB.
+                Welcome to your multi-tenant PPM workspace. Flexible Hours & Allocation resource loading, working-day holiday calendars, and CPM scheduling powered by your secure DB.
               </div>
 
               <div className="space-y-3 pt-2">
@@ -1740,117 +1890,123 @@
 
       return (
         <div className="min-h-screen flex flex-col transition-colors duration-200">
-          {/* Top Header */}
-          <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 md:px-6 py-3 flex items-center justify-between gap-4 shadow-sm no-print">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#0b1120] border border-slate-800 flex items-center justify-center p-1.5 shadow-md">
+          {/* Top Header - Left Brand Column aligned flush with w-64 Sidebar */}
+          <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-stretch justify-between shadow-sm no-print">
+            {/* Left Brand Cell (Matches w-64 Sidebar Width) */}
+            <div className="w-64 shrink-0 px-4 py-3 border-r border-slate-200 dark:border-slate-800 flex items-center gap-3">
+              <div className="w-10 h-10 shrink-0 rounded-2xl bg-[#0b1120] border border-slate-800 flex items-center justify-center p-1.5 shadow-md">
                 <svg viewBox="0 0 512 512" className="w-full h-full">
                   <path d="M 256 106 A 150 150 0 1 1 142 354" fill="none" stroke="#10b981" strokeWidth="32" strokeLinecap="round"/>
                   <polygon points="256,92 388,364 124,364" fill="none" stroke="#ffffff" strokeWidth="32" strokeLinejoin="round" strokeLinecap="round"/>
                   <circle cx="256" cy="272" r="34" fill="#10b981"/>
                 </svg>
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white">Apex PPM</h1>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white leading-tight">Apex PPM</h1>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium whitespace-nowrap">
                     ● {syncStatus}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                   Enterprise Portfolio, Operations & CPM Scheduling
                 </div>
               </div>
             </div>
 
-            {/* Central Filter Controls */}
-            <div className="flex items-center gap-2">
-              <select
-                value={selectedProgramId}
-                onChange={(e) => setSelectedProgramId(e.target.value)}
-                className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 font-medium"
-              >
-                <option value="ALL">All Programs ({data.programs.length})</option>
-                {data.programs.map((p) => (
-                  <option key={p.id} value={p.id}>{p.code}: {p.name}</option>
-                ))}
-              </select>
+            {/* Right Toolbar Area (Aligned directly with Main Content & TYPE column) */}
+            <div className="flex-1 px-4 md:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Prominent Manage Button aligned on the left above TYPE */}
+                <button
+                  onClick={openManageModal}
+                  className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-bold px-3.5 py-1.5 rounded-lg transition shadow-xs flex items-center gap-1.5"
+                >
+                  <span>⚙️ Manage</span>
+                </button>
 
-              <select
-                value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 font-medium"
-              >
-                <option value="ALL">All Projects ({programProjects.length})</option>
-                {programProjects.map((p) => (
-                  <option key={p.id} value={p.id}>{p.code}: {p.name}</option>
-                ))}
-              </select>
+                <select
+                  value={selectedProgramId}
+                  onChange={(e) => setSelectedProgramId(e.target.value)}
+                  className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 font-medium max-w-[260px]"
+                >
+                  <option value="ALL">All Programs ({data.programs.length})</option>
+                  {data.programs.map((p) => (
+                    <option key={p.id} value={p.id}>{p.code}: {p.name}</option>
+                  ))}
+                </select>
 
-              <button
-                onClick={openManageModal}
-                className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition"
-              >
-                ⚙️ Manage
-              </button>
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 font-medium max-w-[220px]"
+                >
+                  <option value="ALL">All Projects ({programProjects.length})</option>
+                  {programProjects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.code}: {p.name}</option>
+                  ))}
+                </select>
+              </div>
 
-              <button
-                onClick={() => setShowReportModal(true)}
-                className="bg-brand-emerald hover:bg-brand-emeraldHover text-brand-navy font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition"
-              >
-                📄 Export Report
-              </button>
-            </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  onClick={() => setShowReportModal(true)}
+                  className="bg-brand-emerald hover:bg-brand-emeraldHover text-brand-navy font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition"
+                >
+                  📄 Export Report
+                </button>
 
-            {/* Top Right Account Profile Menu */}
-            <div className="relative" ref={userMenuRef}>
-              <button
-                onClick={() => setShowUserMenu(!showUserMenu)}
-                className="flex items-center gap-2 p-1 pl-2 rounded-full border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-              >
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 hidden sm:inline">
-                  {user.email.split("@")[0]}
-                </span>
-                <div className="w-8 h-8 rounded-full bg-brand-emerald text-brand-navy font-bold flex items-center justify-center text-xs shadow-sm">
-                  {user.email.slice(0, 2).toUpperCase()}
+                {/* Top Right Account Profile Menu */}
+                <div className="relative" ref={userMenuRef}>
+                  <button
+                    onClick={() => setShowUserMenu(!showUserMenu)}
+                    className="flex items-center gap-2 p-1 pl-2 rounded-full border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  >
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300 hidden sm:inline">
+                      {user.email.split("@")[0]}
+                    </span>
+                    <div className="w-8 h-8 rounded-full bg-brand-emerald text-brand-navy font-bold flex items-center justify-center text-xs shadow-sm">
+                      {user.email.slice(0, 2).toUpperCase()}
+                    </div>
+                  </button>
+
+                  {showUserMenu && (
+                    <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl py-2 z-50 text-xs">
+                      <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800">
+                        <p className="font-semibold text-slate-900 dark:text-white truncate">{user.email}</p>
+                        <p className="text-[10px] text-brand-emerald mt-0.5">● Connected to Enterprise DB</p>
+                      </div>
+
+                      <div className="py-1">
+                        <button
+                          onClick={() => { toggleTheme(); setShowUserMenu(false); }}
+                          className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
+                        >
+                          <span>Appearance</span>
+                          <span className="font-semibold">{theme === "dark" ? "🌙 Dark" : "☀️ Light"}</span>
+                        </button>
+
+                        <button
+                          onClick={() => { pullWorkspace(user); setShowUserMenu(false); }}
+                          className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
+                        >
+                          <span>Force Sync from DB</span>
+                          <span className="text-slate-400 text-[10px]">↻</span>
+                        </button>
+                      </div>
+
+                      <div className="border-t border-slate-200 dark:border-slate-800 pt-1 mt-1">
+                        <button
+                          onClick={async () => { await dbClient.auth.signOut(); setUser(null); }}
+                          className="w-full text-left px-4 py-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-semibold"
+                        >
+                          Sign out
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </button>
-
-              {showUserMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl py-2 z-50 text-xs">
-                  <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800">
-                    <p className="font-semibold text-slate-900 dark:text-white truncate">{user.email}</p>
-                    <p className="text-[10px] text-brand-emerald mt-0.5">● Connected to Enterprise DB</p>
-                  </div>
-
-                  <div className="py-1">
-                    <button
-                      onClick={() => { toggleTheme(); setShowUserMenu(false); }}
-                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
-                    >
-                      <span>Appearance</span>
-                      <span className="font-semibold">{theme === "dark" ? "🌙 Dark" : "☀️ Light"}</span>
-                    </button>
-
-                    <button
-                      onClick={() => { pullWorkspace(user); setShowUserMenu(false); }}
-                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
-                    >
-                      <span>Force Sync from DB</span>
-                      <span className="text-slate-400 text-[10px]">↻</span>
-                    </button>
-                  </div>
-
-                  <div className="border-t border-slate-200 dark:border-slate-800 pt-1 mt-1">
-                    <button
-                      onClick={async () => { await dbClient.auth.signOut(); setUser(null); }}
-                      className="w-full text-left px-4 py-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-semibold"
-                    >
-                      Sign out
-                    </button>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           </header>
 
@@ -1883,7 +2039,7 @@
 
               {/* Statutory Calendar Region Selector */}
               <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Statutory Calendar</div>
+                <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Statutory Calendar (2026–2028)</div>
                 <select
                   value={holidayRegion}
                   onChange={(e) => setHolidayRegion(e.target.value)}
@@ -1894,7 +2050,7 @@
                   <option value="US">🇺🇸 US Federal (2-Day Thanksgiving)</option>
                   <option value="NONE">Off / Hide Holidays</option>
                 </select>
-                <div className="text-[9px] text-slate-400">Highlights stat holidays in yellow/amber on the timeline.</div>
+                <div className="text-[9px] text-slate-400">Excluded from Working Days & highlighted in amber on the timeline.</div>
               </div>
             </aside>
 
@@ -1932,7 +2088,7 @@
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white"
                     />
                   </div>
-                  <div className="flex-1 min-w-[200px]">
+                  <div className="flex-1 min-w-[180px]">
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Deliverable Title</label>
                     <input
                       type="text"
@@ -1952,18 +2108,32 @@
                     />
                   </div>
                   {qaType !== "Milestone" && (
-                    <div className="w-24">
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Days (0.5, 1, 2)</label>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={qaDuration}
-                        onChange={(e) => setQaDuration(e.target.value)}
-                        placeholder="1"
-                        className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white font-mono"
-                      />
-                    </div>
+                    <>
+                      <div className="w-20">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Days</label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={qaDuration}
+                          onChange={(e) => setQaDuration(e.target.value)}
+                          placeholder="1"
+                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white font-mono"
+                        />
+                      </div>
+                      <div className="w-28">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Day Basis</label>
+                        <select
+                          value={qaDurationMode}
+                          onChange={(e) => setQaDurationMode(e.target.value)}
+                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-brand-emerald font-semibold"
+                          title="Working Days exclude weekends and statutory holidays; Calendar Days include all days"
+                        >
+                          <option value="working">Working Days</option>
+                          <option value="calendar">Calendar Days</option>
+                        </select>
+                      </div>
+                    </>
                   )}
                   <div className="min-w-[130px]">
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Resource</label>
@@ -2025,7 +2195,7 @@
                 </form>
               )}
 
-              {/* CARD 1: Deliverables Table Grid with Drag-and-Drop, Project Dropdown & Segmented Filter */}
+              {/* CARD 1: Deliverables Table Grid */}
               {activeTab === "gantt" && (
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50 dark:bg-slate-900/50">
@@ -2035,10 +2205,10 @@
                       </h3>
                       <div className="text-[11px] text-slate-500">
                         {taskViewFilter === "active"
-                          ? `Showing ${taskStatusCounts.active} active items (${taskStatusCounts.completed} completed hidden) • Drag ⋮⋮ across projects or use Project dropdown`
+                          ? `Showing ${taskStatusCounts.active} active items (${taskStatusCounts.completed} completed hidden) • Work = Working Days (excl. weekends & stat holidays)`
                           : taskViewFilter === "completed"
                             ? `Reviewing ${taskStatusCounts.completed} completed deliverables`
-                            : `Showing all ${taskStatusCounts.total} deliverables • Drag ⋮⋮ across projects or use Project dropdown`}
+                            : `Showing all ${taskStatusCounts.total} deliverables • Work = Working Days (excl. weekends & stat holidays)`}
                       </div>
                     </div>
 
@@ -2100,12 +2270,12 @@
                           <th className="w-22 px-2 py-3 border-r border-slate-200 dark:border-slate-800">PROJECT</th>
                           <th className="w-16 px-2 py-3 border-r border-slate-200 dark:border-slate-800">WBS</th>
                           <th className="w-24 px-2 py-3 border-r border-slate-200 dark:border-slate-800">TYPE</th>
-                          <th className="min-w-[240px] px-3 py-3 border-r border-slate-200 dark:border-slate-800">DELIVERABLE (WRAP-AROUND EDIT)</th>
+                          <th className="min-w-[230px] px-3 py-3 border-r border-slate-200 dark:border-slate-800">DELIVERABLE (WRAP-AROUND EDIT)</th>
                           <th className="w-14 px-1 py-3 text-center border-r border-slate-200 dark:border-slate-800">SCOPE</th>
-                          <th className="min-w-[180px] px-3 py-3 border-r border-slate-200 dark:border-slate-800">PREDECESSORS</th>
+                          <th className="min-w-[160px] px-3 py-3 border-r border-slate-200 dark:border-slate-800">PREDECESSORS</th>
                           <th className="min-w-[110px] px-2 py-3 border-r border-slate-200 dark:border-slate-800">START</th>
                           <th className="min-w-[110px] px-2 py-3 border-r border-slate-200 dark:border-slate-800">END</th>
-                          <th className="w-18 px-1 py-3 text-center border-r border-slate-200 dark:border-slate-800">DUR (DAYS)</th>
+                          <th className="w-28 px-1 py-3 text-center border-r border-slate-200 dark:border-slate-800">DUR & BASIS</th>
                           <th className="min-w-[180px] px-2 py-3 border-r border-slate-200 dark:border-slate-800">RESOURCES, HOURS & EFFORT</th>
                           <th className="w-16 px-1 py-3 text-center border-r border-slate-200 dark:border-slate-800">FLOAT</th>
                           <th className="w-10 px-1 py-3 text-center">DEL</th>
@@ -2127,7 +2297,6 @@
                             const isProjectDropTarget = dragOverTarget?.type === "project" && dragOverTarget?.id === group.project.id;
                             return (
                               <React.Fragment key={group.project.id}>
-                                {/* Project Banner Header (Also acts as a Drag-and-Drop Drop Target!) */}
                                 <tr
                                   onDragOver={(e) => {
                                     e.preventDefault();
@@ -2159,7 +2328,6 @@
                                         )}
                                       </div>
 
-                                      {/* Compact Project Completion Progress Bar */}
                                       <div className="flex items-center gap-3">
                                         <div className="flex items-center gap-2">
                                           <div className="w-24 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full overflow-hidden">
@@ -2183,8 +2351,8 @@
                                 {group.displayedTasks.map((t, idx) => {
                                   const isSummary = t.itemType === "Summary";
                                   const taskCpm = cpmSchedule.rawMap[t.id] || t;
-                                  const renderedStart = t.startDate || taskCpm.esDate || TODAY_ISO;
-                                  const renderedEnd = t.endDate || taskCpm.efDate || addDaysISO(renderedStart, Math.ceil(Number(t.duration || 1)));
+                                  const renderedStart = taskCpm.esDate || t.startDate || TODAY_ISO;
+                                  const renderedEnd = taskCpm.efDate || t.endDate || computeTaskEndDate(renderedStart, Number(t.duration || 1), t.durationMode || "working", activeHolidaySet);
                                   const isRowDropTarget = dragOverTarget?.type === "task" && dragOverTarget?.id === t.id && draggedTaskId !== t.id;
                                   const isBeingDragged = draggedTaskId === t.id;
 
@@ -2204,7 +2372,6 @@
                                         isBeingDragged ? 'opacity-40 bg-emerald-500/10' : ''
                                       } ${isRowDropTarget ? 'border-t-2 border-t-brand-emerald bg-emerald-500/5' : ''}`}
                                     >
-                                      {/* Drag Grip Handle + Up/Down Reorder Controls */}
                                       <td className="px-1 py-2 text-center border-r border-slate-200 dark:border-slate-800">
                                         <div className="flex items-center justify-center gap-0.5">
                                           <span
@@ -2251,7 +2418,6 @@
                                         />
                                       </td>
 
-                                      {/* Inline Project Transfer Dropdown */}
                                       <td className="px-1.5 py-1.5 border-r border-slate-200 dark:border-slate-800">
                                         <select
                                           value={t.projectId}
@@ -2286,7 +2452,6 @@
                                         </select>
                                       </td>
 
-                                      {/* WRAP-AROUND INLINE TEXTAREA FOR DELIVERABLE TITLE */}
                                       <td className="px-3 py-2 border-r border-slate-200 dark:border-slate-800 font-medium">
                                         <div className="flex items-start gap-1.5 w-full">
                                           {t.itemType === "Milestone" && <span className="text-brand-emerald shrink-0 mt-0.5">◆</span>}
@@ -2357,16 +2522,30 @@
                                         />
                                       </td>
 
-                                      <td className="px-1 py-1.5 text-center border-r border-slate-200 dark:border-slate-800">
-                                        <input
-                                          type="number"
-                                          step="any"
-                                          min="0"
-                                          disabled={isSummary}
-                                          value={t.itemType === "Milestone" ? 0 : t.duration}
-                                          onChange={(e) => updateTaskField(t.id, "duration", e.target.value)}
-                                          className="w-16 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-center font-mono text-xs disabled:opacity-50"
-                                        />
+                                      {/* Duration + Working/Calendar Basis Toggle */}
+                                      <td className="px-1.5 py-1.5 text-center border-r border-slate-200 dark:border-slate-800">
+                                        <div className="flex items-center justify-center gap-1">
+                                          <input
+                                            type="number"
+                                            step="any"
+                                            min="0"
+                                            disabled={isSummary}
+                                            value={t.itemType === "Milestone" ? 0 : t.duration}
+                                            onChange={(e) => updateTaskField(t.id, "duration", e.target.value)}
+                                            className="w-12 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1 py-0.5 text-center font-mono text-xs disabled:opacity-50"
+                                          />
+                                          {t.itemType !== "Milestone" && !isSummary && (
+                                            <select
+                                              value={t.durationMode || "working"}
+                                              onChange={(e) => updateTaskField(t.id, "durationMode", e.target.value)}
+                                              className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1 py-0.5 text-[9px] font-semibold text-brand-emerald cursor-pointer"
+                                              title="Work = Working Days (skips weekends & stat holidays); Cal = Calendar Days"
+                                            >
+                                              <option value="working">Work</option>
+                                              <option value="calendar">Cal</option>
+                                            </select>
+                                          )}
+                                        </div>
                                       </td>
 
                                       <td className="px-2 py-1.5 border-r border-slate-200 dark:border-slate-800">
@@ -2414,7 +2593,7 @@
                 </div>
               )}
 
-              {/* CARD 2: Dedicated Full-Width Gantt Chart synced with Active / All / Completed filter */}
+              {/* CARD 2: Dedicated Full-Width Gantt Chart */}
               {activeTab === "gantt" && (
                 <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50 dark:bg-slate-900/50">
@@ -2456,16 +2635,20 @@
 
                   <div className="overflow-x-auto relative p-4">
                     <div style={{ width: `${Math.max(900, cpmSchedule.totalSpanDays * pxPerDay + 260)}px` }} className="relative select-none">
-                      {/* Timeline Header (Height: 46px) */}
+                      {/* Timeline Header */}
                       <div className="flex border-b border-slate-200 dark:border-slate-800 pb-2 mb-2 pl-[260px] h-[46px]">
                         {timelineUnits.map((u) => (
                           <div
                             key={u.key}
                             style={{ width: `${u.widthPx}px` }}
                             className={`shrink-0 text-center py-1 border-r border-slate-200 dark:border-slate-800/60 ${
-                              u.isHoliday ? "bg-amber-400/20 text-amber-500 dark:text-amber-400 font-bold border-b-2 border-amber-400" : ""
+                              u.isHoliday
+                                ? "bg-amber-400/20 text-amber-500 dark:text-amber-400 font-bold border-b-2 border-amber-400"
+                                : u.isWeekend
+                                  ? "bg-slate-200/40 dark:bg-slate-800/40 text-slate-400"
+                                  : ""
                             }`}
-                            title={u.holidayName ? `Stat Holiday: ${u.holidayName}` : ""}
+                            title={u.holidayName ? `Stat Holiday: ${u.holidayName}` : u.isWeekend ? "Weekend" : ""}
                           >
                             <div className="text-[10px] font-medium">{u.label}</div>
                             <div className="text-[8px] opacity-70">{u.subLabel}</div>
@@ -2473,7 +2656,7 @@
                         ))}
                       </div>
 
-                      {/* SVG Canvas for CLEAN ORTHOGONAL (MANHATTAN) CONNECTOR LINES */}
+                      {/* SVG Canvas for Orthogonal Connector Lines */}
                       <svg
                         className="absolute inset-0 pointer-events-none"
                         style={{
@@ -2492,7 +2675,8 @@
                         {displayedGanttTasks.map((succ, sIdx) => {
                           const sY = 54 + (sIdx * 44) + 16;
                           const sLeft = 260 + succ.es * pxPerDay;
-                          const sWidth = Math.max(16, (succ.itemType === "Milestone" ? 0 : succ.duration) * pxPerDay - 4);
+                          const sSpan = succ.calendarSpan !== undefined ? succ.calendarSpan : (succ.itemType === "Milestone" ? 0 : succ.duration);
+                          const sWidth = Math.max(16, sSpan * pxPerDay - 4);
                           const sRight = sLeft + sWidth;
 
                           const sStartConn = { x: sLeft, y: sY };
@@ -2504,7 +2688,8 @@
                             const pred = displayedGanttTasks[pIdxFound];
                             const pY = 54 + (pIdxFound * 44) + 16;
                             const pLeft = 260 + pred.es * pxPerDay;
-                            const pWidth = Math.max(16, (pred.itemType === "Milestone" ? 0 : pred.duration) * pxPerDay - 4);
+                            const pSpan = pred.calendarSpan !== undefined ? pred.calendarSpan : (pred.itemType === "Milestone" ? 0 : pred.duration);
+                            const pWidth = Math.max(16, pSpan * pxPerDay - 4);
                             const pRight = pLeft + pWidth;
 
                             const pStartConn = { x: pLeft, y: pY };
@@ -2520,7 +2705,8 @@
                               const intermediateTask = displayedGanttTasks[k];
                               if (intermediateTask) {
                                 const iLeft = 260 + intermediateTask.es * pxPerDay;
-                                const iWidth = Math.max(16, (intermediateTask.itemType === "Milestone" ? 0 : intermediateTask.duration) * pxPerDay - 4);
+                                const iSpan = intermediateTask.calendarSpan !== undefined ? intermediateTask.calendarSpan : (intermediateTask.itemType === "Milestone" ? 0 : intermediateTask.duration);
+                                const iWidth = Math.max(16, iSpan * pxPerDay - 4);
                                 if (iLeft + iWidth > maxIntermediateRight) {
                                   maxIntermediateRight = iLeft + iWidth;
                                 }
@@ -2591,10 +2777,12 @@
                         ) : (
                           displayedGanttTasks.map((t) => {
                             const leftPos = 260 + t.es * pxPerDay;
-                            const widthPx = Math.max(16, (t.itemType === "Milestone" ? 0 : t.duration) * pxPerDay - 4);
+                            const barSpan = t.calendarSpan !== undefined ? t.calendarSpan : (t.itemType === "Milestone" ? 0 : t.duration);
+                            const widthPx = Math.max(16, barSpan * pxPerDay - 4);
                             const isMilestone = t.itemType === "Milestone";
                             const isSummary = t.itemType === "Summary";
                             const taskPrj = data.projects.find(p => p.id === t.projectId);
+                            const durSuffix = t.durationMode === "calendar" ? "cd" : "wd";
 
                             return (
                               <div key={t.id} className="flex items-center h-[36px] relative hover:bg-slate-50 dark:hover:bg-slate-800/30 rounded">
@@ -2605,7 +2793,7 @@
                                     </span>
                                     {t.wbs} {t.name}
                                   </span>
-                                  <span className="text-[10px] text-slate-400 font-mono ml-1">{isMilestone ? "0d" : `${t.duration}d`}</span>
+                                  <span className="text-[10px] text-slate-400 font-mono ml-1">{isMilestone ? "0d" : `${t.duration}${durSuffix}`}</span>
                                 </div>
 
                                 {isMilestone ? (
@@ -2637,6 +2825,7 @@
                                           ? "bg-rose-600 text-white"
                                           : "bg-brand-emerald text-brand-navy font-bold"
                                     }`}
+                                    title={`${t.wbs} ${t.name}: ${t.duration} ${t.durationMode === 'calendar' ? 'Calendar' : 'Working'} Days (${t.esDate} → ${t.efDate})`}
                                   >
                                     <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Start Anchor (S)" />
                                     <span className="truncate">{t.name}</span>
@@ -2654,7 +2843,7 @@
                 </div>
               )}
 
-              {/* OPERATIONS & RECURRING CADENCE DASHBOARD (Google Calendar-Style Custom Recurrence) */}
+              {/* OPERATIONS & RECURRING CADENCE DASHBOARD */}
               {activeTab === "operations" && (
                 <div className="space-y-5">
                   <form
@@ -2923,7 +3112,7 @@
                     </table>
                   </div>
 
-                  {/* Visual Cadence Runway Canvas (Driven by Custom Recurrence Evaluator) */}
+                  {/* Visual Cadence Runway Canvas */}
                   <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
                     <div className="flex justify-between items-center">
                       <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -3375,7 +3564,7 @@
                         <div key={t.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5 shadow-sm">
                           <div className="flex justify-between items-center text-[11px] font-mono text-brand-emerald">
                             <span>{t.wbs} {t.itemType === 'Milestone' && '◆'}{t.itemType === 'Summary' && '📂'}</span>
-                            <span className="text-slate-400">{t.duration}d • {t.allocation}% effort</span>
+                            <span className="text-slate-400">{t.duration}{t.durationMode === 'calendar' ? 'cd' : 'wd'} • {t.allocation}% effort</span>
                           </div>
                           <div className="text-xs font-semibold text-slate-900 dark:text-white">{t.name}</div>
                           <div className="text-[10px] text-slate-500">Resource: {t.resource}</div>
@@ -3400,7 +3589,6 @@
                   <button type="button" onClick={() => setRecurrenceModal(null)} className="text-slate-400 hover:text-white">✕</button>
                 </div>
 
-                {/* Start Date */}
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">Starts on</span>
                   <input
@@ -3414,7 +3602,6 @@
                   />
                 </div>
 
-                {/* Repeat Every [N] [day / week / month] */}
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">Repeat every</span>
                   <div className="flex items-center gap-2">
@@ -3444,7 +3631,6 @@
                   </div>
                 </div>
 
-                {/* Runs Per Day */}
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">Runs per scheduled day</span>
                   <select
@@ -3462,7 +3648,6 @@
                   </select>
                 </div>
 
-                {/* Repeat On: Always visible for Day & Week modes so any day combination (e.g. Mon, Wed, Thu) can be picked immediately */}
                 {(recurrenceModal.rule.unit === "week" || recurrenceModal.rule.unit === "day") && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -3539,7 +3724,6 @@
                   </div>
                 )}
 
-                {/* Ends Section: Never / On [Date] / After [N] occurrences */}
                 <div className="space-y-2.5 pt-1 border-t border-slate-200 dark:border-slate-800">
                   <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Ends</div>
 
@@ -3619,7 +3803,6 @@
                   </label>
                 </div>
 
-                {/* Live Summary Preview */}
                 <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-brand-emerald font-medium">
                   Summary: {formatRecurrenceLabel({ active: true, recurrence: recurrenceModal.rule })}
                 </div>
@@ -4547,7 +4730,7 @@
                           <td className="p-2 border border-slate-300 dark:border-slate-700">{t.name}</td>
                           <td className="p-2 border border-slate-300 dark:border-slate-700">{t.esDate}</td>
                           <td className="p-2 border border-slate-300 dark:border-slate-700">{t.efDate}</td>
-                          <td className="p-2 border border-slate-300 dark:border-slate-700">{t.duration}d</td>
+                          <td className="p-2 border border-slate-300 dark:border-slate-700">{t.duration}{t.durationMode === 'calendar' ? 'cd' : 'wd'}</td>
                           <td className="p-2 border border-slate-300 dark:border-slate-700">{t.float}d</td>
                           <td className="p-2 border border-slate-300 dark:border-slate-700">
                             {(t.assignments || []).map(a => `${a.name} (${a.dailyHours || 8}h • ${a.allocation}%)`).join(", ") || t.resource}
