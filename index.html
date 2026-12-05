@@ -12,14 +12,14 @@
   <!-- External App Configuration -->
   <script src="config.js"></script>
 
-  <!-- Branded Vector SVG Favicon -->
+  <!-- Branded Vector SVG Favicon & PWA Manifest (Exact Logo Geometry) -->
   <script>
     (function() {
       const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-        <rect width="512" height="512" rx="100" fill="#0b1120"/>
-        <path d="M 256 106 A 150 150 0 1 1 142 354" fill="none" stroke="#10b981" stroke-width="26" stroke-linecap="round"/>
-        <polygon points="256,92 388,364 124,364" fill="none" stroke="#ffffff" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>
-        <circle cx="256" cy="272" r="28" fill="#10b981"/>
+        <rect width="512" height="512" rx="112" fill="#0d1526"/>
+        <path d="M 358 148 A 148 148 0 1 1 218 113" fill="none" stroke="#10b981" stroke-width="28" stroke-linecap="round"/>
+        <polygon points="256,104 386,352 126,352" fill="none" stroke="#ffffff" stroke-width="28" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="256" cy="266" r="30" fill="#10b981"/>
       </svg>`;
       const iconUrl = "data:image/svg+xml;base64," + btoa(svgIcon);
       const linkIcon = document.createElement("link");
@@ -196,6 +196,16 @@
       { date: "2028-12-25", name: "Christmas Day (US/CA)" }
     ];
 
+    // Brand Logo Component matching the official AI Registry Hub / Apex emblem
+    const BrandLogo = ({ className = "w-10 h-10" }) => (
+      <svg viewBox="0 0 512 512" className={className}>
+        <rect width="512" height="512" rx="112" fill="#0d1526"/>
+        <path d="M 358 148 A 148 148 0 1 1 218 113" fill="none" stroke="#10b981" strokeWidth="28" strokeLinecap="round"/>
+        <polygon points="256,104 386,352 126,352" fill="none" stroke="#ffffff" strokeWidth="28" strokeLinejoin="round" strokeLinecap="round"/>
+        <circle cx="256" cy="266" r="30" fill="#10b981"/>
+      </svg>
+    );
+
     const parseISO = (str) => {
       if (!str) return new Date(TODAY_ISO + "T00:00:00");
       const [y, m, d] = str.split("-").map(Number);
@@ -277,7 +287,6 @@
       return addWorkingDaysISO(startISO, dur, holidaySet);
     };
 
-    // Normalize legacy cadence strings or structured recurrence objects into a canonical Google Calendar-style rule
     const normalizeOpRecurrence = (op) => {
       if (op.recurrence && typeof op.recurrence === "object") {
         return {
@@ -589,13 +598,13 @@
       const [newMemberEmail, setNewMemberEmail] = useState("");
       const [newMemberRole, setNewMemberRole] = useState("Editor");
 
-      // Quick-Add Inputs (Includes Working vs Calendar Days Mode)
+      // Quick-Add Inputs
       const [qaType, setQaType] = useState("Task");
       const [qaWbs, setQaWbs] = useState("");
       const [qaName, setQaName] = useState("");
       const [qaStartDate, setQaStartDate] = useState(TODAY_ISO);
       const [qaDuration, setQaDuration] = useState("1");
-      const [qaDurationMode, setQaDurationMode] = useState("working"); // "working" | "calendar"
+      const [qaDurationMode, setQaDurationMode] = useState("working");
       const [qaResource, setQaResource] = useState("");
       const [qaHoursPerDay, setQaHoursPerDay] = useState(10);
       const [qaAllocation, setQaAllocation] = useState(100);
@@ -939,7 +948,7 @@
         }).filter(g => g.displayedTasks.length > 0 || selectedProjectId !== "ALL" || draggedTaskId !== null);
       }, [groupedVisibleTasks, taskViewFilter, selectedProjectId, draggedTaskId]);
 
-      // CPM Engine (Honors Working Days vs Calendar Days per task)
+      // CPM Engine (Recomputes End Dates dynamically whenever durationMode changes between Working vs Calendar)
       const cpmSchedule = useMemo(() => {
         if (visibleTasks.length === 0) {
           return { tasks: [], anchorDate: TODAY_ISO, totalSpanDays: 105, criticalCount: 0, rawMap: {} };
@@ -953,7 +962,7 @@
           const sDate = t.startDate || TODAY_ISO;
           const eDate = isMilestone
             ? sDate
-            : (t.endDate || computeTaskEndDate(sDate, dur, dMode, activeHolidaySet));
+            : computeTaskEndDate(sDate, dur, dMode, activeHolidaySet);
 
           taskMap[t.id] = {
             ...t,
@@ -997,7 +1006,6 @@
                     : addWorkingDaysISO(targetEnd, -Math.ceil(t.duration), activeHolidaySet);
                 }
 
-                // If task runs on working days, advance candidateStart to next working day if it lands on weekend/holiday
                 if (t.durationMode !== "calendar" && t.itemType !== "Milestone") {
                   let guard = 0;
                   while (!isWorkingDay(candidateStart, activeHolidaySet) && guard < 30) {
@@ -1116,7 +1124,7 @@
           if (task.done || task.itemType === "Milestone" || task.itemType === "Summary") return;
           const start = task.startDate || TODAY_ISO;
           const dMode = task.durationMode || "working";
-          const end = task.endDate || computeTaskEndDate(start, task.duration || 1, dMode, activeHolidaySet);
+          const end = computeTaskEndDate(start, task.duration || 1, dMode, activeHolidaySet);
           const spanDays = Math.max(1, diffDaysISO(start, end));
           const taskAssignments = task.assignments || [{ name: task.resource || "Lead", allocation: Number(task.allocation || 100) }];
 
@@ -1350,7 +1358,7 @@
         }
       };
 
-      // Add Deliverable (Computes end date based on Working vs Calendar days)
+      // Add Deliverable
       const handleAddItem = (e) => {
         e.preventDefault();
         if (!qaName.trim()) return;
@@ -1828,13 +1836,7 @@
           <div className="min-h-screen bg-brand-navy text-slate-100 flex flex-col items-center justify-center p-6">
             <div className="max-w-md w-full bg-[#111827] border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-[#0b1120] border border-brand-emerald flex items-center justify-center shadow-lg shadow-emerald-500/10">
-                  <svg viewBox="0 0 512 512" className="w-8 h-8">
-                    <path d="M 256 106 A 150 150 0 1 1 142 354" fill="none" stroke="#10b981" strokeWidth="32" strokeLinecap="round"/>
-                    <polygon points="256,92 388,364 124,364" fill="none" stroke="#ffffff" strokeWidth="32" strokeLinejoin="round" strokeLinecap="round"/>
-                    <circle cx="256" cy="272" r="34" fill="#10b981"/>
-                  </svg>
-                </div>
+                <BrandLogo className="w-12 h-12 rounded-2xl shadow-lg shadow-emerald-500/10" />
                 <div>
                   <h1 className="text-xl font-bold tracking-tight text-white">Apex PPM</h1>
                   <p className="text-xs text-brand-emerald font-medium">Enterprise Program & Portfolio Suite</p>
@@ -1892,32 +1894,25 @@
         <div className="min-h-screen flex flex-col transition-colors duration-200">
           {/* Top Header - Left Brand Column aligned flush with w-64 Sidebar */}
           <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-stretch justify-between shadow-sm no-print">
-            {/* Left Brand Cell (Matches w-64 Sidebar Width) */}
-            <div className="w-64 shrink-0 px-4 py-3 border-r border-slate-200 dark:border-slate-800 flex items-center gap-3">
-              <div className="w-10 h-10 shrink-0 rounded-2xl bg-[#0b1120] border border-slate-800 flex items-center justify-center p-1.5 shadow-md">
-                <svg viewBox="0 0 512 512" className="w-full h-full">
-                  <path d="M 256 106 A 150 150 0 1 1 142 354" fill="none" stroke="#10b981" strokeWidth="32" strokeLinecap="round"/>
-                  <polygon points="256,92 388,364 124,364" fill="none" stroke="#ffffff" strokeWidth="32" strokeLinejoin="round" strokeLinecap="round"/>
-                  <circle cx="256" cy="272" r="34" fill="#10b981"/>
-                </svg>
-              </div>
-              <div className="min-w-0">
+            {/* Left Brand Cell (Matches w-64 Sidebar Width, full non-truncated subtitle) */}
+            <div className="w-64 shrink-0 px-4 py-3 border-r border-slate-200 dark:border-slate-800 flex items-start gap-3">
+              <BrandLogo className="w-11 h-11 shrink-0 rounded-2xl shadow-md mt-0.5" />
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white leading-tight">Apex PPM</h1>
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium whitespace-nowrap">
                     ● {syncStatus}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                  Enterprise Portfolio, Operations & CPM Scheduling
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-1">
+                  Enterprise Portfolio, Operations &amp; CPM Scheduling
                 </div>
               </div>
             </div>
 
-            {/* Right Toolbar Area (Aligned directly with Main Content & TYPE column) */}
+            {/* Right Toolbar Area */}
             <div className="flex-1 px-4 md:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">
-                {/* Prominent Manage Button aligned on the left above TYPE */}
                 <button
                   onClick={openManageModal}
                   className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-bold px-3.5 py-1.5 rounded-lg transition shadow-xs flex items-center gap-1.5"
@@ -2522,7 +2517,6 @@
                                         />
                                       </td>
 
-                                      {/* Duration + Working/Calendar Basis Toggle */}
                                       <td className="px-1.5 py-1.5 text-center border-r border-slate-200 dark:border-slate-800">
                                         <div className="flex items-center justify-center gap-1">
                                           <input
@@ -2782,7 +2776,12 @@
                             const isMilestone = t.itemType === "Milestone";
                             const isSummary = t.itemType === "Summary";
                             const taskPrj = data.projects.find(p => p.id === t.projectId);
-                            const durSuffix = t.durationMode === "calendar" ? "cd" : "wd";
+                            const isCal = t.durationMode === "calendar";
+                            const durBadge = isMilestone
+                              ? "0d"
+                              : isCal
+                                ? `${t.duration}cd`
+                                : `${t.duration}wd (${Math.round(barSpan)}cd)`;
 
                             return (
                               <div key={t.id} className="flex items-center h-[36px] relative hover:bg-slate-50 dark:hover:bg-slate-800/30 rounded">
@@ -2793,7 +2792,7 @@
                                     </span>
                                     {t.wbs} {t.name}
                                   </span>
-                                  <span className="text-[10px] text-slate-400 font-mono ml-1">{isMilestone ? "0d" : `${t.duration}${durSuffix}`}</span>
+                                  <span className="text-[10px] text-slate-400 font-mono ml-1 shrink-0">{durBadge}</span>
                                 </div>
 
                                 {isMilestone ? (
@@ -2818,18 +2817,20 @@
                                 ) : (
                                   <div
                                     style={{ left: `${leftPos}px`, width: `${widthPx}px` }}
-                                    className={`absolute h-7 rounded-md px-2 flex items-center justify-between text-[10px] font-semibold shadow-sm transition z-10 ${
+                                    className={`absolute h-7 rounded-md px-2 flex items-center justify-between text-[10px] font-semibold shadow-sm transition-all duration-200 z-10 ${
                                       t.done
                                         ? "bg-slate-500 text-white opacity-75"
                                         : t.isCritical
                                           ? "bg-rose-600 text-white"
                                           : "bg-brand-emerald text-brand-navy font-bold"
                                     }`}
-                                    title={`${t.wbs} ${t.name}: ${t.duration} ${t.durationMode === 'calendar' ? 'Calendar' : 'Working'} Days (${t.esDate} → ${t.efDate})`}
+                                    title={`${t.wbs} ${t.name}: ${t.duration} ${isCal ? 'Calendar' : 'Working'} Days → ${Math.round(barSpan)} Calendar Days (${t.esDate} → ${t.efDate})`}
                                   >
                                     <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Start Anchor (S)" />
                                     <span className="truncate">{t.name}</span>
-                                    <span className="text-[9px] opacity-80 ml-1">{t.allocation}%</span>
+                                    <span className="text-[9px] opacity-90 ml-2 shrink-0 font-mono">
+                                      {isCal ? `${t.duration}cd` : `${t.duration}wd → ${Math.round(barSpan)}cd`} • {t.allocation}%
+                                    </span>
                                     <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Finish Anchor (F)" />
                                   </div>
                                 )}
