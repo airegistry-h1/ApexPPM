@@ -654,7 +654,9 @@
         };
       };
 
-      // Program-Scoped WBS Generator (Resets numbering independently per Program)
+      // Program-Scoped WBS Generator:
+      // Counts ONLY top-level 2-segment WBS entries (e.g. 3.1, 3.2, 3.3) within the target project,
+      // ignoring nested 3-segment subtasks (e.g. 3.3.1 - 3.3.9) so the next top-level task becomes 3.4!
       const getNextProgramWbs = (targetProjectId, excludeTaskId = null) => {
         const targetPrj = data.projects.find(p => p.id === targetProjectId);
         if (!targetPrj) return "1.1";
@@ -668,10 +670,10 @@
           t => (t.projectId === targetProjectId || t.projectId === targetPrj.code) && t.id !== excludeTaskId
         );
 
-        let maxMinor = existingPrjTasks.length;
+        let maxMinor = 0;
         existingPrjTasks.forEach(t => {
-          const parts = (t.wbs || "").split(".");
-          if (parts.length >= 2 && Number(parts[0]) === majorPrefix) {
+          const parts = (t.wbs || "").trim().split(".");
+          if (parts.length === 2 && Number(parts[0]) === majorPrefix) {
             const minor = parseInt(parts[1], 10);
             if (!isNaN(minor) && minor > maxMinor) maxMinor = minor;
           }
@@ -995,7 +997,7 @@
         }).filter(g => g.displayedTasks.length > 0 || selectedProjectId !== "ALL" || draggedTaskId !== null);
       }, [groupedVisibleTasks, taskViewFilter, selectedProjectId, draggedTaskId]);
 
-      // CPM Engine
+      // CPM Engine (Hierarchical WBS Summary Rollups: e.g. 3.3 rolls up 3.3.1 - 3.3.9)
       const cpmSchedule = useMemo(() => {
         if (visibleTasks.length === 0) {
           return { tasks: [], anchorDate: TODAY_ISO, totalSpanDays: 105, criticalCount: 0, rawMap: {} };
@@ -1075,11 +1077,13 @@
           });
         }
 
-        // Summary Task Rollups
+        // Strict Hierarchical Summary Task Rollups (Scoped to same project + WBS prefix)
         Object.values(taskMap).forEach(summaryCandidate => {
           if (summaryCandidate.itemType === "Summary") {
             const prefix = summaryCandidate.wbs + ".";
-            const children = Object.values(taskMap).filter(c => c.wbs && c.wbs.startsWith(prefix) && c.id !== summaryCandidate.id);
+            const children = Object.values(taskMap).filter(
+              c => c.projectId === summaryCandidate.projectId && c.wbs && c.wbs.startsWith(prefix) && c.id !== summaryCandidate.id
+            );
             if (children.length > 0) {
               let minStart = children[0].esDate;
               let maxEnd = children[0].efDate;
@@ -1395,7 +1399,7 @@
         }
       };
 
-      // Add Deliverable (Uses Program-Scoped WBS numbering)
+      // Add Deliverable (Uses Program-Scoped Top-Level WBS numbering)
       const handleAddItem = (e) => {
         e.preventDefault();
         if (!qaName.trim()) return;
@@ -1873,12 +1877,12 @@
                 <BrandLogo className="w-12 h-12 rounded-2xl shadow-lg shadow-emerald-500/10" />
                 <div>
                   <h1 className="text-xl font-bold tracking-tight text-white">Apex PPM</h1>
-                  <p className="text-xs text-brand-emerald font-medium">Enterprise Program & Portfolio Suite</p>
+                  <p className="text-xs text-brand-emerald font-medium">Enterprise Program &amp; Portfolio Suite</p>
                 </div>
               </div>
 
               <div className="text-xs text-slate-400 leading-relaxed">
-                Welcome to your multi-tenant PPM workspace. Flexible Hours & Allocation resource loading, working-day holiday calendars, and CPM scheduling powered by your secure DB.
+                Welcome to your multi-tenant PPM workspace. Flexible Hours &amp; Allocation resource loading, working-day holiday calendars, and CPM scheduling powered by your secure DB.
               </div>
 
               <div className="space-y-3 pt-2">
@@ -3637,7 +3641,6 @@
                     <button type="button" onClick={() => setMultiDepModalTask(null)} className="text-slate-400 hover:text-white">✕</button>
                   </div>
 
-                  {/* Program Selector + Instant Search Filter */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Program Scope</label>
@@ -3664,7 +3667,6 @@
                     </div>
                   </div>
 
-                  {/* Pinned Currently Linked Predecessors Strip */}
                   {activeLinkedList.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 space-y-1.5">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-brand-emerald">
@@ -3693,7 +3695,6 @@
                     </div>
                   )}
 
-                  {/* Filtered Project & Task List */}
                   <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                     {candidateProjects.map(prj => {
                       const prjTasks = data.tasks.filter(t => {
