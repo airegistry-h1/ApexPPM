@@ -1,0 +1,11 @@
+.DS_Store
+ARCHIVE/
+directory_structure.txt
+token.rtf
+.hidden
+node_modules
+dist
+.env
+.env.local
+index.legacy.html
+*.tsbuildinfo

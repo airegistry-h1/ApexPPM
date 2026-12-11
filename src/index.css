@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-navy: #0b1120;
+  --color-brand-surface: #111827;
+  --color-brand-slate: #1e293b;
+  --color-brand-emerald: #10b981;
+  --color-brand-emeraldHover: #059669;
+}
+
+.dark body {
+  background-color: #0b1120;
+  color: #f8fafc;
+}
+
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+.dark ::-webkit-scrollbar-track { background: #0f172a; }
+.dark ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.dark input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); cursor: pointer; }
+
+@media print {
+  header, aside, nav, .no-print { display: none !important; }
+  body, main { background: white !important; color: black !important; padding: 0 !important; }
+}
