@@ -1296,6 +1296,13 @@ export default function App() {
       .then(() => alert('Executive Report copied! You can paste directly into Google Docs.'));
   };
 
+  const holidayRegionLabel = useMemo(() => {
+    if (holidayRegion === 'BOTH') return '🌎 Cross-Border (CA + US)';
+    if (holidayRegion === 'CA_AB') return '🇨🇦 Canadian / Alberta';
+    if (holidayRegion === 'US') return '🇺🇸 US Federal';
+    return 'Off / Hidden';
+  }, [holidayRegion]);
+
   if (isAuthLoading) {
     return (
       <div className="min-h-screen bg-brand-navy flex items-center justify-center text-slate-400 text-sm">
@@ -1367,21 +1374,98 @@ export default function App() {
     <div className="min-h-screen flex flex-col transition-colors duration-200">
       {/* Top Header */}
       <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex items-stretch justify-between shadow-sm no-print">
-        <div className="w-64 shrink-0 px-4 py-3 border-r border-slate-200 dark:border-slate-800 flex items-start gap-3">
-          <BrandLogo className="w-11 h-11 shrink-0 rounded-2xl shadow-md mt-0.5" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white leading-tight">Apex PPM</h1>
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium whitespace-nowrap">
-                ● {syncStatus}
-              </span>
-            </div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-1">
-              Enterprise Portfolio, Operations &amp; CPM Scheduling
+        {/* Top-Left Brand + Pinned Account Profile & Settings */}
+        <div className="w-64 shrink-0 px-4 py-3 border-r border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 relative" ref={userMenuRef}>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <BrandLogo className="w-10 h-10 shrink-0 rounded-2xl shadow-md mt-0.5" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h1 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white leading-tight">Apex PPM</h1>
+                <span className="text-[9px] px-1.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium whitespace-nowrap">
+                  ● {syncStatus}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5 truncate">
+                Enterprise Portfolio &amp; CPM
+              </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowUserMenu(!showUserMenu)}
+            className="shrink-0 w-9 h-9 rounded-full bg-brand-emerald hover:bg-brand-emeraldHover text-brand-navy font-bold flex items-center justify-center text-xs shadow-sm ring-2 ring-emerald-500/20 transition cursor-pointer"
+            title={`Account & Workspace Settings (${user.email})`}
+          >
+            {(user.email || 'AP').slice(0, 2).toUpperCase()}
+          </button>
+
+          {showUserMenu && (
+            <div className="absolute left-3 top-full mt-2 w-72 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl py-2.5 z-50 text-xs">
+              <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-slate-900 dark:text-white truncate">{user.email}</p>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-brand-emerald font-semibold">Owner</span>
+                </div>
+                <p className="text-[10px] text-brand-emerald mt-0.5">● {syncStatus}</p>
+              </div>
+
+              {/* Statutory Calendar Selector inside Account Settings */}
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Statutory Calendar (2026–2028)
+                  </label>
+                </div>
+                <select
+                  value={holidayRegion}
+                  onChange={(e) => setHolidayRegion(e.target.value as HolidayRegion)}
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 font-medium"
+                >
+                  <option value="BOTH">🌎 Cross-Border (CA + US)</option>
+                  <option value="CA_AB">🇨🇦 Canadian / Alberta</option>
+                  <option value="US">🇺🇸 US Federal (2-Day Thanksgiving)</option>
+                  <option value="NONE">Off / Hide Holidays</option>
+                </select>
+                <p className="text-[10px] text-slate-400 leading-snug">
+                  Excluded from Working Days &amp; highlighted in amber on the timeline.
+                </p>
+              </div>
+
+              <div className="py-1">
+                <button
+                  type="button"
+                  onClick={() => { toggleTheme(); setShowUserMenu(false); }}
+                  className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
+                >
+                  <span>Appearance</span>
+                  <span className="font-semibold">{theme === 'dark' ? '🌙 Dark' : '☀️ Light'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { pullWorkspace(user); setShowUserMenu(false); }}
+                  className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
+                >
+                  <span>Force Sync from DB</span>
+                  <span className="text-slate-400 text-[10px]">↻</span>
+                </button>
+              </div>
+
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-1 mt-1">
+                <button
+                  type="button"
+                  onClick={async () => { await dbClient.auth.signOut(); setUser(null); }}
+                  className="w-full text-left px-4 py-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-semibold"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
+        {/* Top-Right Global Controls */}
         <div className="flex-1 px-4 md:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -1416,67 +1500,26 @@ export default function App() {
 
           <div className="flex items-center gap-2.5">
             <button
+              type="button"
+              onClick={() => setShowUserMenu(true)}
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-brand-emerald transition"
+              title="Click to change Statutory Calendar or Theme in Account Settings"
+            >
+              <span>{holidayRegionLabel}</span>
+            </button>
+
+            <button
               onClick={() => setShowReportModal(true)}
               className="bg-brand-emerald hover:bg-brand-emeraldHover text-brand-navy font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition"
             >
               📄 Export Report
             </button>
-
-            <div className="relative" ref={userMenuRef}>
-              <button
-                onClick={() => setShowUserMenu(!showUserMenu)}
-                className="flex items-center gap-2 p-1 pl-2 rounded-full border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-              >
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 hidden sm:inline">
-                  {(user.email || 'user').split('@')[0]}
-                </span>
-                <div className="w-8 h-8 rounded-full bg-brand-emerald text-brand-navy font-bold flex items-center justify-center text-xs shadow-sm">
-                  {(user.email || 'AP').slice(0, 2).toUpperCase()}
-                </div>
-              </button>
-
-              {showUserMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl py-2 z-50 text-xs">
-                  <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800">
-                    <p className="font-semibold text-slate-900 dark:text-white truncate">{user.email}</p>
-                    <p className="text-[10px] text-brand-emerald mt-0.5">● Connected to Enterprise DB</p>
-                  </div>
-
-                  <div className="py-1">
-                    <button
-                      onClick={() => { toggleTheme(); setShowUserMenu(false); }}
-                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
-                    >
-                      <span>Appearance</span>
-                      <span className="font-semibold">{theme === 'dark' ? '🌙 Dark' : '☀️ Light'}</span>
-                    </button>
-
-                    <button
-                      onClick={() => { pullWorkspace(user); setShowUserMenu(false); }}
-                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
-                    >
-                      <span>Force Sync from DB</span>
-                      <span className="text-slate-400 text-[10px]">↻</span>
-                    </button>
-                  </div>
-
-                  <div className="border-t border-slate-200 dark:border-slate-800 pt-1 mt-1">
-                    <button
-                      onClick={async () => { await dbClient.auth.signOut(); setUser(null); }}
-                      className="w-full text-left px-4 py-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-semibold"
-                    >
-                      Sign out
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </header>
 
       <div className="flex-1 flex overflow-hidden">
-        {/* Sidebar */}
+        {/* Clean Left Navigation Sidebar */}
         <aside className="hidden md:flex w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 flex-col justify-between shrink-0 no-print">
           <div className="space-y-1.5">
             {[
@@ -1500,21 +1543,6 @@ export default function App() {
                 <span className="text-[10px] px-2 py-0.5 rounded-md bg-black/10 dark:bg-black/30">{item.badge}</span>
               </button>
             ))}
-          </div>
-
-          <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-            <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Statutory Calendar (2026–2028)</div>
-            <select
-              value={holidayRegion}
-              onChange={(e) => setHolidayRegion(e.target.value as HolidayRegion)}
-              className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-800 dark:text-slate-200"
-            >
-              <option value="BOTH">🌎 Cross-Border (CA + US)</option>
-              <option value="CA_AB">🇨🇦 Canadian / Alberta</option>
-              <option value="US">🇺🇸 US Federal (2-Day Thanksgiving)</option>
-              <option value="NONE">Off / Hide Holidays</option>
-            </select>
-            <div className="text-[9px] text-slate-400">Excluded from Working Days &amp; highlighted in amber on the timeline.</div>
           </div>
         </aside>
 
@@ -1904,7 +1932,6 @@ export default function App() {
                                     />
                                   </td>
 
-                                  {/* Inline Project Transfer Dropdown Grouped by Program (<optgroup>) */}
                                   <td className="px-1.5 py-1.5 border-r border-slate-200 dark:border-slate-800">
                                     <select
                                       value={t.projectId}
@@ -2090,7 +2117,7 @@ export default function App() {
             </div>
           )}
 
-          {/* CARD 2: Dedicated Full-Width Gantt Chart with SVG Orthogonal Connectors, PRJ Badges, Duration Badges & Legend */}
+          {/* CARD 2: Dedicated Full-Width Gantt Chart with Dark-Mode High-Contrast Text */}
           {activeTab === 'gantt' && (
             <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
               <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50 dark:bg-slate-900/50">
@@ -2098,7 +2125,7 @@ export default function App() {
                   <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
                     Interactive Gantt Timeline &amp; Dependency Network
                   </h3>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     Midpoint Edge Connectors • Solid (FS), Dashed (FF), Dash-Dot (SS), Dotted (SF)
                   </div>
                 </div>
@@ -2110,7 +2137,7 @@ export default function App() {
                         key={s}
                         onClick={() => setGanttScale(s)}
                         className={`px-2.5 py-1 rounded-md capitalize transition ${
-                          ganttScale === s ? 'bg-brand-emerald text-brand-navy shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                          ganttScale === s ? 'bg-brand-emerald text-brand-navy font-bold shadow-sm' : 'text-slate-600 dark:text-slate-400'
                         }`}
                       >
                         {s}
@@ -2118,7 +2145,7 @@ export default function App() {
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-3 text-[11px] pl-2 border-l border-slate-300 dark:border-slate-700">
+                  <div className="flex items-center gap-3 text-[11px] text-slate-700 dark:text-slate-300 pl-2 border-l border-slate-300 dark:border-slate-700">
                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-rose-500"></span> Critical</span>
                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-brand-emerald"></span> Standard</span>
                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-slate-600 border border-slate-400"></span> Summary</span>
@@ -2143,7 +2170,7 @@ export default function App() {
                             ? 'bg-amber-400/20 text-amber-500 dark:text-amber-400 font-bold border-b-2 border-amber-400'
                             : u.isWeekend
                               ? 'bg-slate-200/40 dark:bg-slate-800/40 text-slate-400'
-                              : ''
+                              : 'text-slate-700 dark:text-slate-300'
                         }`}
                         title={u.holidayName ? `Stat Holiday: ${u.holidayName}` : u.isWeekend ? 'Weekend' : ''}
                       >
@@ -2286,17 +2313,18 @@ export default function App() {
                           : isCal
                             ? `${t.duration}cd`
                             : `${t.duration}wd (${Math.round(barSpan)}cd)`;
+                        const isCompactBar = widthPx < 130;
 
                         return (
                           <div key={t.id} className="flex items-center h-[36px] relative hover:bg-slate-50 dark:hover:bg-slate-800/30 rounded">
-                            <div className="w-[260px] shrink-0 pr-3 truncate text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                            <div className="w-[260px] shrink-0 pr-3 truncate text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-between">
                               <span className={`truncate ${t.done ? 'line-through opacity-60' : ''}`}>
-                                <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 mr-1.5 font-bold">
+                                <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 mr-1.5 font-bold">
                                   {taskPrj?.code || 'PRJ'}
                                 </span>
                                 {t.wbs} {t.name}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-mono ml-1 shrink-0">{durBadge}</span>
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono ml-1 shrink-0">{durBadge}</span>
                             </div>
 
                             {isMilestone ? (
@@ -2319,24 +2347,42 @@ export default function App() {
                                 <div className="absolute -right-1 -top-1 w-2 h-5 bg-slate-400" />
                               </div>
                             ) : (
-                              <div
-                                style={{ left: `${leftPos}px`, width: `${widthPx}px` }}
-                                className={`absolute h-7 rounded-md px-2 flex items-center justify-between text-[10px] font-semibold shadow-sm transition-all duration-200 z-10 ${
-                                  t.done
-                                    ? 'bg-slate-500 text-white opacity-75'
-                                    : t.isCritical
-                                      ? 'bg-rose-600 text-white'
-                                      : 'bg-brand-emerald text-brand-navy font-bold'
-                                }`}
-                                title={`${t.wbs} ${t.name}: ${t.duration} ${isCal ? 'Calendar' : 'Working'} Days → ${Math.round(barSpan)} Calendar Days (${t.esDate} → ${t.efDate})`}
-                              >
-                                <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Start Anchor (S)" />
-                                <span className="truncate">{t.name}</span>
-                                <span className="text-[9px] opacity-90 ml-2 shrink-0 font-mono">
-                                  {isCal ? `${t.duration}cd` : `${t.duration}wd → ${Math.round(barSpan)}cd`} • {totalAlloc}%
-                                </span>
-                                <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Finish Anchor (F)" />
-                              </div>
+                              <>
+                                <div
+                                  style={{ left: `${leftPos}px`, width: `${widthPx}px` }}
+                                  className={`absolute h-7 rounded-md px-2 flex items-center justify-between text-[10px] shadow-sm transition-all duration-200 z-10 ${
+                                    t.done
+                                      ? 'bg-slate-600 text-white opacity-80'
+                                      : t.isCritical
+                                        ? 'bg-rose-600 text-white font-semibold'
+                                        : 'bg-brand-emerald text-slate-950 font-bold'
+                                  }`}
+                                  title={`${t.wbs} ${t.name}: ${t.duration} ${isCal ? 'Calendar' : 'Working'} Days → ${Math.round(barSpan)} Calendar Days (${t.esDate} → ${t.efDate})`}
+                                >
+                                  <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Start Anchor (S)" />
+                                  {isCompactBar ? (
+                                    <span className="truncate font-mono text-[10px] mx-auto">
+                                      {isCal ? `${t.duration}cd` : `${t.duration}wd`}
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="truncate">{t.name}</span>
+                                      <span className="text-[9px] opacity-90 ml-2 shrink-0 font-mono">
+                                        {isCal ? `${t.duration}cd` : `${t.duration}wd → ${Math.round(barSpan)}cd`} • {totalAlloc}%
+                                      </span>
+                                    </>
+                                  )}
+                                  <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white dark:bg-slate-900 border border-brand-emerald shadow-xs" title="Finish Anchor (F)" />
+                                </div>
+                                {isCompactBar && (
+                                  <span
+                                    style={{ left: `${leftPos + widthPx + 8}px` }}
+                                    className="absolute text-[10px] font-mono font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap pointer-events-none z-10"
+                                  >
+                                    {isCal ? `${t.duration}cd` : `${Math.round(barSpan)}cd`} • {totalAlloc}%
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
                         );
@@ -2348,7 +2394,7 @@ export default function App() {
             </div>
           )}
 
-          {/* OPERATIONS & RECURRING CADENCE DASHBOARD (Full Parity) */}
+          {/* OPERATIONS & RECURRING CADENCE DASHBOARD */}
           {activeTab === 'operations' && (
             <div className="space-y-5">
               <form
@@ -2479,7 +2525,6 @@ export default function App() {
                 </button>
               </form>
 
-              {/* Operations Grid Table */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50">
                   <div>
@@ -2618,7 +2663,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Rolling 30-Day Cadence Runway Strip */}
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
                 <div className="flex justify-between items-center">
                   <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -2685,7 +2729,7 @@ export default function App() {
             </div>
           )}
 
-          {/* RESOURCE LOADING HEATMAP (Full Parity with Status & Capacity Column) */}
+          {/* RESOURCE LOADING HEATMAP */}
           {activeTab === 'loading' && (
             <div className="space-y-4">
               <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
@@ -2804,7 +2848,7 @@ export default function App() {
             </div>
           )}
 
-          {/* Risk Register (RAID Module — Full Parity) */}
+          {/* Risk Register (RAID Module) */}
           {activeTab === 'risks' && (
             <div className="space-y-4">
               <form
@@ -2933,7 +2977,7 @@ export default function App() {
             </div>
           )}
 
-          {/* Procurement Module (Full Parity) */}
+          {/* Procurement Module */}
           {activeTab === 'procurement' && (
             <div className="space-y-4">
               <form
@@ -3867,7 +3911,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Manage Modal (Full Parity: Create/Invite, Edit Active, View All & Access) */}
+      {/* Manage Modal */}
       {showManageModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-xl space-y-4 shadow-2xl">
@@ -4286,7 +4330,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Executive Report Export Modal (Full Parity Table) */}
+      {/* Executive Report Export Modal */}
       {showReportModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-3xl space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
