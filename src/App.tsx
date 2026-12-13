@@ -1296,13 +1296,6 @@ export default function App() {
       .then(() => alert('Executive Report copied! You can paste directly into Google Docs.'));
   };
 
-  const holidayRegionLabel = useMemo(() => {
-    if (holidayRegion === 'BOTH') return '🌎 Cross-Border (CA + US)';
-    if (holidayRegion === 'CA_AB') return '🇨🇦 Canadian / Alberta';
-    if (holidayRegion === 'US') return '🇺🇸 US Federal';
-    return 'Off / Hidden';
-  }, [holidayRegion]);
-
   if (isAuthLoading) {
     return (
       <div className="min-h-screen bg-brand-navy flex items-center justify-center text-slate-400 text-sm">
@@ -1438,7 +1431,7 @@ export default function App() {
                   onClick={() => { toggleTheme(); setShowUserMenu(false); }}
                   className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between text-slate-700 dark:text-slate-300"
                 >
-                  <span>Appearance</span>
+                  <span>Visual Mode</span>
                   <span className="font-semibold">{theme === 'dark' ? '🌙 Dark' : '☀️ Light'}</span>
                 </button>
 
@@ -1458,7 +1451,7 @@ export default function App() {
                   onClick={async () => { await dbClient.auth.signOut(); setUser(null); }}
                   className="w-full text-left px-4 py-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-semibold"
                 >
-                  Sign out
+                  Sign Out
                 </button>
               </div>
             </div>
@@ -1499,15 +1492,6 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setShowUserMenu(true)}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-brand-emerald transition"
-              title="Click to change Statutory Calendar or Theme in Account Settings"
-            >
-              <span>{holidayRegionLabel}</span>
-            </button>
-
             <button
               onClick={() => setShowReportModal(true)}
               className="bg-brand-emerald hover:bg-brand-emeraldHover text-brand-navy font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition"
